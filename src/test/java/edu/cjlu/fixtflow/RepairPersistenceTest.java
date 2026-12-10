@@ -108,6 +108,30 @@ public class RepairPersistenceTest extends DerbyTestSupport {
     }
 
     @Test
+    public void daoSearchFindsJobsByVisitorName() throws Exception {
+        Visitor visitor = visitor("V-012", "Mei");
+        RepairSession session = session("S-012", 2);
+        RepairJob job = queuedJob(
+                "J-012",
+                visitor,
+                session,
+                new ElectronicItem("I-012", "Radio", "No sound", "220V", false)
+        );
+        repository.save(new RepairSnapshot(
+                List.of(visitor),
+                List.of(),
+                List.of(session),
+                List.of(job)
+        ));
+
+        try (Connection connection = database.getConnection()) {
+            List<JobRow> matches = new SqlDaoFactory(connection).jobs().search("Mei");
+            assertEquals(1, matches.size());
+            assertEquals("J-012", matches.get(0).jobId());
+        }
+    }
+
+    @Test
     public void repositorySaveIsAtomicWhenForeignKeyIsInvalid() {
         Visitor visitor = visitor("V-020", "Tao");
         RepairSession session = session("S-020", 2);

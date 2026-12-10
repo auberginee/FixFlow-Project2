@@ -19,10 +19,15 @@ import java.util.Optional;
 public final class DerbyRepairJobDao implements RepairJobDao {
 
     private static final String SELECT_COLUMNS = """
-            SELECT job_id, visitor_id, session_id, item_type, item_id, description,
-                   fault_description, extra1, extra2, appointment_type, status,
-                   repairer_id, outcome_note
-            FROM jobs
+            SELECT j.job_id AS job_id, j.visitor_id AS visitor_id,
+                   j.session_id AS session_id, j.item_type AS item_type,
+                   j.item_id AS item_id, j.description AS description,
+                   j.fault_description AS fault_description, j.extra1 AS extra1,
+                   j.extra2 AS extra2, j.appointment_type AS appointment_type,
+                   j.status AS status, j.repairer_id AS repairer_id,
+                   j.outcome_note AS outcome_note
+            FROM jobs j
+            JOIN visitors v ON v.visitor_id = j.visitor_id
             """;
 
     private final Connection connection;
@@ -54,15 +59,16 @@ public final class DerbyRepairJobDao implements RepairJobDao {
         String value = criteria == null ? "" : criteria.trim().toLowerCase(Locale.ROOT);
         String wildcard = "%" + value + "%";
         String sql = SELECT_COLUMNS + """
-                 WHERE LOWER(job_id) LIKE ?
-                    OR LOWER(visitor_id) LIKE ?
-                    OR LOWER(description) LIKE ?
-                    OR LOWER(fault_description) LIKE ?
-                    OR LOWER(status) LIKE ?
-                 ORDER BY job_id
+                 WHERE LOWER(j.job_id) LIKE ?
+                    OR LOWER(j.visitor_id) LIKE ?
+                    OR LOWER(v.name) LIKE ?
+                    OR LOWER(j.description) LIKE ?
+                    OR LOWER(j.fault_description) LIKE ?
+                    OR LOWER(j.status) LIKE ?
+                 ORDER BY j.job_id
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            for (int index = 1; index <= 5; index++) {
+            for (int index = 1; index <= 6; index++) {
                 statement.setString(index, wildcard);
             }
             List<JobRow> jobs = new ArrayList<>();
@@ -79,7 +85,7 @@ public final class DerbyRepairJobDao implements RepairJobDao {
 
     @Override
     public List<JobRow> findByStatus(RepairStatus status) {
-        String sql = SELECT_COLUMNS + " WHERE status = ? ORDER BY job_id";
+        String sql = SELECT_COLUMNS + " WHERE j.status = ? ORDER BY j.job_id";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, status.name());
             List<JobRow> jobs = new ArrayList<>();
