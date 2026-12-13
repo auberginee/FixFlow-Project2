@@ -28,16 +28,17 @@ schema script, JAR setup or manual connection configuration is required.
 
 ## First-use walkthrough
 
-1. Add one or more visitors from the Visitors screen.
-2. Add repairers and select their skills.
-3. Create an open repair session with a future date and capacity.
-4. Register a repair job from the Jobs screen.
-5. Select a queued job, assign a matching repairer, and advance its status.
-6. Return to the Dashboard to see live totals and the impact report.
+1. Use Home to review the four workspaces and the six-step repair flow.
+2. Add one or more visitors from the Visitors screen.
+3. Add repairers and select their skills.
+4. Create an open repair session with a future date and capacity.
+5. Register a repair job from the Jobs screen.
+6. Select a queued job, assign a matching repairer, and advance its status.
+7. Return to Overview to review current metrics, recent jobs and status distribution.
 
 ## Architecture
 
-- `ui`: Swing views, navigation, dialogs and dashboard observers.
+- `ui`: guided Home, Overview, operational screens, dialogs and observer refresh.
 - `service`: business rules, matching, queueing and status transitions.
 - `repository`: transactional persistence facade.
 - `dao`: focused JDBC data-access interfaces and Derby implementations.

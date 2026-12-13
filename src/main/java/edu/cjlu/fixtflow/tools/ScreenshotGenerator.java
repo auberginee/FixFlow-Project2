@@ -69,6 +69,7 @@ public final class ScreenshotGenerator {
         Thread.sleep(500);
         try {
             Map<String, String> screens = new LinkedHashMap<>();
+            screens.put("home", "00-home.png");
             screens.put("dashboard", "01-dashboard.png");
             screens.put("visitors", "02-visitors.png");
             screens.put("repairers", "03-repairers.png");

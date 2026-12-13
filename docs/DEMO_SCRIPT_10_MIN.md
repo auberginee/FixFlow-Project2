@@ -5,12 +5,12 @@ If this is pair work, both members must speak.
 
 ## 0:00 to 0:45 - Introduction
 
-State the project title and explain the continuation from Project 1. Name the
-four architectural layers: Swing UI, service, repository and DAO. Mention that
-Apache Derby runs embedded and needs no separate server.
+State the project title and explain the continuation from Project 1. Show Home
+and name its four workspaces and six-step repair flow. Mention that Apache
+Derby runs embedded and needs no separate server.
 
-On-screen evidence: Dashboard and the `ui`, `service`, `repository`, `dao` and
-`domain` packages.
+On-screen evidence: Home cards, Home workflow, and the `ui`, `service`,
+`repository`, `dao` and `domain` packages.
 
 ## 0:45 to 1:25 - Visitor registration
 
@@ -53,10 +53,10 @@ are not offered in the status dialog.
 On-screen evidence: `RepairService.findEligibleRepairers`,
 `RepairJob.changeStatus`, and `getAllowedNextStatuses`.
 
-## 4:45 to 5:30 - Search and dashboard
+## 4:45 to 5:30 - Search and Overview
 
-Search by visitor name, item description and status. Return to the Dashboard and
-show updated counts and the impact report.
+Search by visitor name, item description and status. Return to Overview and
+show metrics, recent jobs and status distribution.
 
 On-screen evidence: `RepairService.searchJobs`, `DashboardPanel`, and the SQL
 status-count query.

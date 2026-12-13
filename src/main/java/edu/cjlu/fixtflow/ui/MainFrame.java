@@ -47,7 +47,7 @@ public final class MainFrame extends JFrame {
         add(content, BorderLayout.CENTER);
         add(createStatusBar(), BorderLayout.SOUTH);
         registerScreens();
-        navigate("dashboard");
+        navigate("home");
     }
 
     public void showScreen(String key) {
@@ -55,6 +55,11 @@ public final class MainFrame extends JFrame {
     }
 
     private void registerScreens() {
+        addScreen(
+                "home",
+                "Home",
+                new HomePanel(service, eventBus, this::setStatus, this::showScreen)
+        );
         addScreen(
                 "dashboard",
                 "Overview",

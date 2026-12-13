@@ -1,12 +1,15 @@
 package edu.cjlu.fixtflow.ui;
 
 import edu.cjlu.fixtflow.domain.RepairStatus;
+import edu.cjlu.fixtflow.domain.RepairJob;
 import edu.cjlu.fixtflow.service.RepairService;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Color;
-import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -15,19 +18,32 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
+import javax.swing.JTable;
+import javax.swing.SwingConstants;
+import javax.swing.table.DefaultTableModel;
 
 /**
- * Event-driven operational overview and impact report.
+ * Event-driven operational overview for statistics, recent jobs and pipeline status.
  */
 public final class DashboardPanel extends ScreenPanel {
 
-    private final JLabel visitorsValue = metricValue();
-    private final JLabel repairersValue = metricValue();
-    private final JLabel sessionsValue = metricValue();
-    private final JLabel jobsValue = metricValue();
-    private final JPanel statusGrid = new JPanel(new GridLayout(0, 3, 12, 12));
-    private final JTextArea reportArea = new JTextArea();
+    private final JLabel totalJobsValue = metricValue();
+    private final JLabel activeJobsValue = metricValue();
+    private final JLabel waitingPartsValue = metricValue();
+    private final JLabel collectedValue = metricValue();
+    private final JPanel statusGrid = new JPanel(new GridLayout(0, 2, 12, 8));
+    private final DefaultTableModel recentJobsModel = new DefaultTableModel(
+            new Object[] {"Job", "Visitor", "Item", "Status"},
+            0
+    ) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
+    private final JTable recentJobsTable = new JTable(recentJobsModel);
+    private final CardLayout recentContentCards = new CardLayout();
+    private final JPanel recentContent = new JPanel(recentContentCards);
 
     public DashboardPanel(
             RepairService service,
@@ -46,8 +62,8 @@ public final class DashboardPanel extends ScreenPanel {
         JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
         header.add(Theme.screenHeader(
-                "Operations dashboard",
-                "A live view of repair demand, capacity and completed impact."
+                "Overview",
+                "Operational statistics, recent repair activity and lifecycle distribution."
         ), BorderLayout.WEST);
         JButton refresh = Theme.secondaryButton("Refresh");
         refresh.addActionListener(event -> refreshData());
@@ -60,33 +76,48 @@ public final class DashboardPanel extends ScreenPanel {
 
         JPanel metrics = new JPanel(new GridLayout(1, 4, 14, 14));
         metrics.setOpaque(false);
-        metrics.add(metricCard("Registered visitors", visitorsValue, new Color(228, 242, 237)));
-        metrics.add(metricCard("Volunteer repairers", repairersValue, new Color(238, 239, 249)));
-        metrics.add(metricCard("Open sessions", sessionsValue, new Color(253, 239, 218)));
-        metrics.add(metricCard("Repair jobs", jobsValue, new Color(234, 242, 246)));
+        metrics.add(metricCard("Total repair jobs", totalJobsValue, new Color(228, 242, 237)));
+        metrics.add(metricCard("Active repairs", activeJobsValue, new Color(234, 242, 246)));
+        metrics.add(metricCard("Waiting for parts", waitingPartsValue, new Color(253, 239, 218)));
+        metrics.add(metricCard("Items collected", collectedValue, new Color(238, 239, 249)));
         body.add(metrics);
         body.add(javax.swing.Box.createVerticalStrut(18));
 
         JPanel lower = new JPanel(new GridLayout(1, 2, 18, 18));
         lower.setOpaque(false);
 
+        JPanel recentCard = Theme.card();
+        recentCard.add(sectionTitle("Recent repair jobs"), BorderLayout.NORTH);
+        recentContent.setOpaque(false);
+        recentJobsTable.setFillsViewportHeight(true);
+        recentJobsTable.setRowHeight(29);
+        recentJobsTable.setFont(Theme.FONT_SMALL);
+        recentJobsTable.setForeground(Theme.INK);
+        recentJobsTable.setBackground(Color.WHITE);
+        recentJobsTable.setShowVerticalLines(false);
+        recentJobsTable.setGridColor(new Color(236, 241, 240));
+        recentJobsTable.getTableHeader().setFont(Theme.FONT_SMALL);
+        recentJobsTable.getTableHeader().setForeground(Theme.MUTED);
+        recentJobsTable.getTableHeader().setBackground(new Color(241, 246, 244));
+        JScrollPane recentScroll = new JScrollPane(recentJobsTable);
+        recentScroll.setBorder(Theme.roundedHintBorder());
+        recentContent.add(recentScroll, "table");
+
+        JLabel empty = new JLabel("No repair jobs registered yet.", SwingConstants.CENTER);
+        empty.setFont(Theme.FONT);
+        empty.setForeground(Theme.MUTED);
+        empty.setOpaque(true);
+        empty.setBackground(Color.WHITE);
+        empty.setBorder(Theme.roundedHintBorder());
+        recentContent.add(empty, "empty");
+        recentCard.add(recentContent, BorderLayout.CENTER);
+        lower.add(recentCard);
+
         JPanel statusCard = Theme.card();
-        statusCard.add(sectionTitle("Repair pipeline"), BorderLayout.NORTH);
+        statusCard.add(sectionTitle("Repair status distribution"), BorderLayout.NORTH);
         statusGrid.setOpaque(false);
         statusCard.add(statusGrid, BorderLayout.CENTER);
         lower.add(statusCard);
-
-        JPanel reportCard = Theme.card();
-        reportCard.add(sectionTitle("Impact report"), BorderLayout.NORTH);
-        reportArea.setEditable(false);
-        reportArea.setFont(new Font("Cascadia Mono", Font.PLAIN, 13));
-        reportArea.setForeground(Theme.INK);
-        reportArea.setBackground(new Color(248, 250, 249));
-        reportArea.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
-        JScrollPane reportScroll = new JScrollPane(reportArea);
-        reportScroll.setBorder(Theme.roundedHintBorder());
-        reportCard.add(reportScroll, BorderLayout.CENTER);
-        lower.add(reportCard);
 
         body.add(lower);
         JScrollPane bodyScroll = new JScrollPane(body);
@@ -100,14 +131,37 @@ public final class DashboardPanel extends ScreenPanel {
     @Override
     public void refreshData() {
         try {
-            visitorsValue.setText(Integer.toString(service.getVisitors().size()));
-            repairersValue.setText(Integer.toString(service.getRepairers().size()));
-            sessionsValue.setText(Long.toString(service.getSessions().stream()
-                    .filter(session -> session.isOpen())
-                    .count()));
-            jobsValue.setText(Integer.toString(service.getJobs().size()));
-
             Map<RepairStatus, Integer> counts = service.getStatusCounts();
+            int active = counts.getOrDefault(RepairStatus.ASSIGNED, 0)
+                    + counts.getOrDefault(RepairStatus.IN_REPAIR, 0)
+                    + counts.getOrDefault(RepairStatus.WAITING_FOR_PART, 0);
+            totalJobsValue.setText(Integer.toString(service.getJobs().size()));
+            activeJobsValue.setText(Integer.toString(active));
+            waitingPartsValue.setText(Integer.toString(
+                    counts.getOrDefault(RepairStatus.WAITING_FOR_PART, 0)
+            ));
+            collectedValue.setText(Integer.toString(
+                    counts.getOrDefault(RepairStatus.COLLECTED, 0)
+            ));
+
+            recentJobsModel.setRowCount(0);
+            List<RepairJob> recentJobs = service.getJobs().stream()
+                    .sorted(Comparator.comparing(RepairJob::getJobId).reversed())
+                    .limit(6)
+                    .toList();
+            for (RepairJob job : recentJobs) {
+                recentJobsModel.addRow(new Object[] {
+                    job.getJobId(),
+                    job.getVisitor().getName(),
+                    job.getItem().getDescription(),
+                    job.getStatus()
+                });
+            }
+            recentContentCards.show(
+                    recentContent,
+                    recentJobs.isEmpty() ? "empty" : "table"
+            );
+
             statusGrid.removeAll();
             addStatus("Registered", counts.getOrDefault(RepairStatus.REGISTERED, 0));
             addStatus("Queued", counts.getOrDefault(RepairStatus.QUEUED, 0));
@@ -125,10 +179,11 @@ public final class DashboardPanel extends ScreenPanel {
             addStatus("Collected", counts.getOrDefault(RepairStatus.COLLECTED, 0));
             statusGrid.revalidate();
             statusGrid.repaint();
-            reportArea.setText(service.generateImpactReport());
-            reportArea.setCaretPosition(0);
         } catch (RuntimeException error) {
-            reportArea.setText("Dashboard could not be loaded.\n\n" + error.getMessage());
+            totalJobsValue.setText("!");
+            activeJobsValue.setText("!");
+            waitingPartsValue.setText("!");
+            collectedValue.setText("!");
         }
     }
 
