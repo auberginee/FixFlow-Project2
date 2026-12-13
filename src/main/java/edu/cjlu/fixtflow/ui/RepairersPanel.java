@@ -36,6 +36,7 @@ public final class RepairersPanel extends ScreenPanel {
         }
     };
     private final JTable table = new JTable(model);
+    private final JLabel summary = Theme.tableFooter();
 
     public RepairersPanel(
             RepairService service,
@@ -43,14 +44,18 @@ public final class RepairersPanel extends ScreenPanel {
             Consumer<String> statusSink
     ) {
         super(service, eventBus, statusSink);
-        setBackground(Theme.CANVAS);
+        setBackground(Theme.CARD);
         build();
         refreshData();
         eventBus.subscribe(change -> refreshData());
     }
 
     private void build() {
-        setBorder(BorderFactory.createEmptyBorder(24, 28, 24, 28));
+        setBackground(Theme.CARD);
+        setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.LINE),
+                BorderFactory.createEmptyBorder(20, 24, 20, 24)
+        ));
         JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
         header.add(Theme.screenHeader(
@@ -69,8 +74,9 @@ public final class RepairersPanel extends ScreenPanel {
         add(header, BorderLayout.NORTH);
 
         JPanel card = Theme.card();
-        card.add(table.getTableHeader(), BorderLayout.NORTH);
+        Theme.setColumnWidths(table, 80, 170, 260, 220, 100);
         card.add(Theme.scroll(table), BorderLayout.CENTER);
+        card.add(summary, BorderLayout.SOUTH);
         add(card, BorderLayout.CENTER);
     }
 
@@ -90,6 +96,15 @@ public final class RepairersPanel extends ScreenPanel {
         if (selectedRow >= 0 && selectedRow < model.getRowCount()) {
             table.setRowSelectionInterval(selectedRow, selectedRow);
         }
+        long available = service.getRepairers().stream()
+                .filter(repairer -> repairer.isAvailable())
+                .count();
+        summary.setText(
+                service.getRepairers().size()
+                        + " repairers  ·  "
+                        + available
+                        + " available"
+        );
     }
 
     private void addRepairer() {

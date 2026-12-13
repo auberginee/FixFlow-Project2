@@ -27,6 +27,7 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.event.DocumentEvent;
@@ -55,6 +56,7 @@ public final class JobsPanel extends ScreenPanel {
     };
     private final JTable table = new JTable(model);
     private final JTextField searchField = Theme.textField();
+    private final JLabel summary = Theme.tableFooter();
 
     public JobsPanel(
             RepairService service,
@@ -62,14 +64,18 @@ public final class JobsPanel extends ScreenPanel {
             Consumer<String> statusSink
     ) {
         super(service, eventBus, statusSink);
-        setBackground(Theme.CANVAS);
+        setBackground(Theme.CARD);
         build();
         refreshData();
         eventBus.subscribe(change -> refreshData());
     }
 
     private void build() {
-        setBorder(BorderFactory.createEmptyBorder(24, 28, 24, 28));
+        setBackground(Theme.CARD);
+        setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.LINE),
+                BorderFactory.createEmptyBorder(20, 24, 20, 24)
+        ));
         JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
         header.add(Theme.screenHeader(
@@ -132,7 +138,9 @@ public final class JobsPanel extends ScreenPanel {
         top.setOpaque(false);
         top.add(searchBar, BorderLayout.NORTH);
         card.add(top, BorderLayout.NORTH);
+        Theme.setColumnWidths(table, 65, 105, 145, 95, 75, 110, 105, 150, 150);
         card.add(Theme.scroll(table), BorderLayout.CENTER);
+        card.add(summary, BorderLayout.SOUTH);
         add(card, BorderLayout.CENTER);
     }
 
@@ -162,6 +170,15 @@ public final class JobsPanel extends ScreenPanel {
                 }
             }
         }
+        long queued = jobs.stream()
+                .filter(job -> job.getStatus() == RepairStatus.QUEUED)
+                .count();
+        summary.setText(
+                jobs.size()
+                        + " repair jobs  ·  "
+                        + queued
+                        + " queued"
+        );
     }
 
     private void registerJob() {
@@ -320,10 +337,7 @@ public final class JobsPanel extends ScreenPanel {
 
         List<Repairer> eligible = service.findEligibleRepairers(job.getJobId());
         if (eligible.isEmpty()) {
-            showInformation(
-                    "No available repairer has the required skill ("
-                            + job.getItem().getRequiredSkill() + ")."
-            );
+            showInformation("No repairer currently satisfies the matching rules for this job.");
             return;
         }
         JComboBox<Choice<Repairer>> repairerChoice = new JComboBox<>();

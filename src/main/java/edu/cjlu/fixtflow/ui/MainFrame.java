@@ -39,7 +39,7 @@ public final class MainFrame extends JFrame {
         configureLookAndFeel();
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         setMinimumSize(new Dimension(1120, 720));
-        setSize(1280, 820);
+        setSize(1280, 960);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout());
         add(createHeader(), BorderLayout.NORTH);
@@ -63,7 +63,7 @@ public final class MainFrame extends JFrame {
         addScreen(
                 "dashboard",
                 "Overview",
-                new DashboardPanel(service, eventBus, this::setStatus)
+                new DashboardPanel(service, eventBus, this::setStatus, this::showScreen)
         );
         addScreen(
                 "visitors",
@@ -106,7 +106,7 @@ public final class MainFrame extends JFrame {
         navButtons.forEach((screenKey, button) -> {
             boolean selected = screenKey.equals(key);
             button.setBackground(selected ? Theme.INK_LIGHT : Theme.INK);
-            button.setForeground(selected ? Color.WHITE : new Color(214, 228, 224));
+            button.setForeground(Theme.CARD);
             button.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createMatteBorder(0, selected ? 4 : 0, 0, 0, Theme.ACCENT),
                     BorderFactory.createEmptyBorder(12, selected ? 18 : 22, 12, 18)
@@ -124,10 +124,10 @@ public final class MainFrame extends JFrame {
         brand.setOpaque(false);
         brand.setLayout(new BoxLayout(brand, BoxLayout.Y_AXIS));
         JLabel title = new JLabel("FixFlow");
-        title.setForeground(Color.WHITE);
+        title.setForeground(Theme.CARD);
         title.setFont(Theme.HERO);
         JLabel subtitle = new JLabel("Campus repair clinic  /  Project 2");
-        subtitle.setForeground(new Color(179, 207, 199));
+        subtitle.setForeground(Theme.CANVAS);
         subtitle.setFont(Theme.FONT);
         brand.add(title);
         brand.add(Box.createVerticalStrut(2));
@@ -135,7 +135,7 @@ public final class MainFrame extends JFrame {
         header.add(brand, BorderLayout.WEST);
 
         JLabel database = new JLabel("APACHE DERBY  |  EMBEDDED");
-        database.setForeground(new Color(232, 166, 63));
+        database.setForeground(Theme.ACCENT);
         database.setFont(new Font("Segoe UI Semibold", Font.BOLD, 12));
         header.add(database, BorderLayout.EAST);
         return header;
@@ -151,7 +151,7 @@ public final class MainFrame extends JFrame {
 
     private JPanel createStatusBar() {
         JPanel bar = new JPanel(new BorderLayout());
-        bar.setBackground(new Color(231, 237, 235));
+        bar.setBackground(Theme.CANVAS);
         bar.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.LINE),
                 BorderFactory.createEmptyBorder(8, 24, 8, 24)

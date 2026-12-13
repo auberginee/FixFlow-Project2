@@ -21,16 +21,16 @@ import javax.swing.table.DefaultTableCellRenderer;
  */
 public final class Theme {
 
-    public static final Color INK = new Color(22, 55, 58);
-    public static final Color INK_LIGHT = new Color(38, 82, 83);
-    public static final Color ACCENT = new Color(232, 166, 63);
-    public static final Color ACCENT_DARK = new Color(190, 123, 28);
-    public static final Color CANVAS = new Color(242, 246, 245);
-    public static final Color CARD = Color.WHITE;
-    public static final Color MUTED = new Color(102, 122, 120);
-    public static final Color LINE = new Color(213, 224, 222);
-    public static final Color SUCCESS = new Color(43, 132, 91);
-    public static final Color DANGER = new Color(177, 66, 66);
+    public static final Color INK = Color.decode("#233C5A");
+    public static final Color INK_LIGHT = Color.decode("#708BA8");
+    public static final Color ACCENT = Color.decode("#B99A6C");
+    public static final Color ACCENT_DARK = new Color(132, 104, 63);
+    public static final Color CANVAS = Color.decode("#F7F1EC");
+    public static final Color CARD = Color.decode("#FDFBF9");
+    public static final Color MUTED = INK_LIGHT;
+    public static final Color LINE = new Color(112, 139, 168, 82);
+    public static final Color SUCCESS = INK_LIGHT;
+    public static final Color DANGER = INK;
 
     public static final Font FONT = new Font("Segoe UI", Font.PLAIN, 14);
     public static final Font FONT_SMALL = new Font("Segoe UI", Font.PLAIN, 12);
@@ -88,7 +88,7 @@ public final class Theme {
         JButton button = new JButton(text);
         button.setFont(FONT_BOLD);
         button.setHorizontalAlignment(JButton.LEFT);
-        button.setForeground(new Color(225, 236, 233));
+        button.setForeground(CARD);
         button.setBackground(INK);
         button.setOpaque(true);
         button.setBorder(BorderFactory.createEmptyBorder(12, 22, 12, 18));
@@ -106,7 +106,7 @@ public final class Theme {
     public static void styleField(JTextField field) {
         field.setFont(FONT);
         field.setForeground(INK);
-        field.setBackground(Color.WHITE);
+        field.setBackground(CARD);
         field.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(LINE),
                 BorderFactory.createEmptyBorder(8, 10, 8, 10)
@@ -117,15 +117,15 @@ public final class Theme {
         table.setFont(FONT);
         table.setRowHeight(32);
         table.setForeground(INK);
-        table.setBackground(Color.WHITE);
-        table.setGridColor(new Color(235, 240, 239));
+        table.setBackground(CARD);
+        table.setGridColor(LINE);
         table.setShowVerticalLines(false);
-        table.setSelectionBackground(new Color(217, 235, 230));
+        table.setSelectionBackground(new Color(112, 139, 168, 55));
         table.setSelectionForeground(INK);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getTableHeader().setFont(FONT_BOLD);
         table.getTableHeader().setForeground(INK);
-        table.getTableHeader().setBackground(new Color(235, 241, 239));
+        table.getTableHeader().setBackground(CANVAS);
         table.getTableHeader().setReorderingAllowed(false);
         table.setFillsViewportHeight(true);
         DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
@@ -133,8 +133,15 @@ public final class Theme {
         table.setDefaultRenderer(Object.class, renderer);
         JScrollPane scrollPane = new JScrollPane(table);
         scrollPane.setBorder(BorderFactory.createLineBorder(LINE));
-        scrollPane.getViewport().setBackground(Color.WHITE);
+        scrollPane.getViewport().setBackground(CARD);
         return scrollPane;
+    }
+
+    public static void setColumnWidths(JTable table, int... widths) {
+        for (int index = 0; index < widths.length
+                && index < table.getColumnModel().getColumnCount(); index++) {
+            table.getColumnModel().getColumn(index).setPreferredWidth(widths[index]);
+        }
     }
 
     public static Border roundedHintBorder() {
@@ -142,6 +149,17 @@ public final class Theme {
                 BorderFactory.createLineBorder(LINE),
                 BorderFactory.createEmptyBorder(10, 12, 10, 12)
         );
+    }
+
+    public static JLabel tableFooter() {
+        JLabel label = new JLabel();
+        label.setFont(FONT_SMALL);
+        label.setForeground(MUTED);
+        label.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, LINE),
+                BorderFactory.createEmptyBorder(10, 2, 0, 2)
+        ));
+        return label;
     }
 
     private static JButton button(String text, Color background, Color foreground) {
