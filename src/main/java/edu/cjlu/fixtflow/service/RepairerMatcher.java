@@ -1,13 +1,17 @@
 package edu.cjlu.fixtflow.service;
 
-import edu.cjlu.fixtflow.domain.RepairJob;
 import edu.cjlu.fixtflow.domain.Repairer;
 import java.util.List;
 
 /**
- * Strategy for selecting repairers who can handle a repair job.
+ * Strategy for selecting the final eligible repairers for a repair job.
  */
 public interface RepairerMatcher {
 
-    List<Repairer> findEligible(RepairJob job, List<Repairer> repairers);
+    /**
+     * Applies the complete matching policy using the supplied clinic context.
+     *
+     * <p>The returned list is final: callers do not apply additional eligibility rules.
+     */
+    List<Repairer> findEligible(RepairerMatchingContext context);
 }

@@ -1,7 +1,6 @@
 package edu.cjlu.fixtflow.dao;
 
 import edu.cjlu.fixtflow.domain.Repairer;
-import edu.cjlu.fixtflow.domain.Skill;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -15,7 +14,7 @@ public interface RepairerDao {
 
     Optional<Repairer> findById(String repairerId);
 
-    List<Repairer> findBySkill(Skill skill);
+    void upsertAll(Collection<Repairer> repairers);
 
-    void replaceAll(Collection<Repairer> repairers);
+    void deleteAllNotIn(Collection<String> retainedIds);
 }

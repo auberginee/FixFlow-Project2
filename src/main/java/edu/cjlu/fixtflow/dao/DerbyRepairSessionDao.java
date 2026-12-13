@@ -3,11 +3,9 @@ package edu.cjlu.fixtflow.dao;
 import edu.cjlu.fixtflow.domain.RepairSession;
 import java.sql.Connection;
 import java.sql.Date;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Time;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -25,70 +23,81 @@ public final class DerbyRepairSessionDao implements RepairSessionDao {
 
     @Override
     public List<RepairSession> findAll() {
-        return query("SELECT session_id, session_date, start_time, end_time, location, "
-                + "capacity, is_open FROM repair_sessions ORDER BY session_date, start_time");
+        String sql = "SELECT session_id, session_date, start_time, end_time, location, "
+                + "capacity, is_open FROM repair_sessions ORDER BY session_date, start_time";
+        return JdbcQuery.queryMany(
+                connection,
+                sql,
+                DerbyRepairSessionDao::map,
+                "Could not load repair sessions"
+        );
     }
 
     @Override
     public Optional<RepairSession> findById(String sessionId) {
         String sql = "SELECT session_id, session_date, start_time, end_time, location, "
                 + "capacity, is_open FROM repair_sessions WHERE session_id = ?";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, sessionId);
-            try (ResultSet rows = statement.executeQuery()) {
-                return rows.next() ? Optional.of(map(rows)) : Optional.empty();
-            }
-        } catch (SQLException error) {
-            throw new IllegalStateException("Could not find session " + sessionId, error);
-        }
+        return JdbcQuery.queryOne(
+                connection,
+                sql,
+                statement -> statement.setString(1, sessionId),
+                DerbyRepairSessionDao::map,
+                "Could not find session " + sessionId
+        );
     }
 
     @Override
-    public List<RepairSession> findOpen() {
-        return query("SELECT session_id, session_date, start_time, end_time, location, "
-                + "capacity, is_open FROM repair_sessions WHERE is_open = TRUE "
-                + "ORDER BY session_date, start_time");
+    public void upsertAll(Collection<RepairSession> sessions) {
+        String updateSql = "UPDATE repair_sessions SET session_date = ?, start_time = ?, "
+                + "end_time = ?, location = ?, capacity = ?, is_open = ? "
+                + "WHERE session_id = ?";
+        JdbcQuery.batchUpdate(
+                connection,
+                updateSql,
+                sessions,
+                (statement, session) -> {
+                    statement.setDate(1, Date.valueOf(session.getDate()));
+                    statement.setTime(2, Time.valueOf(session.getStartTime()));
+                    statement.setTime(3, Time.valueOf(session.getEndTime()));
+                    statement.setString(4, session.getLocation());
+                    statement.setInt(5, session.getCapacity());
+                    statement.setBoolean(6, session.isOpen());
+                    statement.setString(7, session.getSessionId());
+                },
+                "Could not update repair sessions"
+        );
+
+        String insertSql = "INSERT INTO repair_sessions "
+                + "(session_id, session_date, start_time, end_time, location, capacity, is_open) "
+                + "SELECT ?, ?, ?, ?, ?, ?, ? FROM SYSIBM.SYSDUMMY1 "
+                + "WHERE NOT EXISTS (SELECT 1 FROM repair_sessions WHERE session_id = ?)";
+        JdbcQuery.batchUpdate(
+                connection,
+                insertSql,
+                sessions,
+                (statement, session) -> {
+                    statement.setString(1, session.getSessionId());
+                    statement.setDate(2, Date.valueOf(session.getDate()));
+                    statement.setTime(3, Time.valueOf(session.getStartTime()));
+                    statement.setTime(4, Time.valueOf(session.getEndTime()));
+                    statement.setString(5, session.getLocation());
+                    statement.setInt(6, session.getCapacity());
+                    statement.setBoolean(7, session.isOpen());
+                    statement.setString(8, session.getSessionId());
+                },
+                "Could not insert repair sessions"
+        );
     }
 
     @Override
-    public void replaceAll(Collection<RepairSession> sessions) {
-        try {
-            try (PreparedStatement delete =
-                    connection.prepareStatement("DELETE FROM repair_sessions")) {
-                delete.executeUpdate();
-            }
-            String sql = "INSERT INTO repair_sessions "
-                    + "(session_id, session_date, start_time, end_time, location, capacity, is_open) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
-            try (PreparedStatement insert = connection.prepareStatement(sql)) {
-                for (RepairSession session : sessions) {
-                    insert.setString(1, session.getSessionId());
-                    insert.setDate(2, Date.valueOf(session.getDate()));
-                    insert.setTime(3, Time.valueOf(session.getStartTime()));
-                    insert.setTime(4, Time.valueOf(session.getEndTime()));
-                    insert.setString(5, session.getLocation());
-                    insert.setInt(6, session.getCapacity());
-                    insert.setBoolean(7, session.isOpen());
-                    insert.addBatch();
-                }
-                insert.executeBatch();
-            }
-        } catch (SQLException error) {
-            throw new IllegalStateException("Could not save repair sessions", error);
-        }
-    }
-
-    private List<RepairSession> query(String sql) {
-        List<RepairSession> sessions = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement(sql);
-                ResultSet rows = statement.executeQuery()) {
-            while (rows.next()) {
-                sessions.add(map(rows));
-            }
-            return sessions;
-        } catch (SQLException error) {
-            throw new IllegalStateException("Could not load repair sessions", error);
-        }
+    public void deleteAllNotIn(Collection<String> retainedIds) {
+        JdbcQuery.deleteAllNotIn(
+                connection,
+                "repair_sessions",
+                "session_id",
+                retainedIds,
+                "Could not delete stale repair sessions"
+        );
     }
 
     private static RepairSession map(ResultSet rows) throws SQLException {

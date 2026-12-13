@@ -3,10 +3,8 @@ package edu.cjlu.fixtflow.dao;
 import edu.cjlu.fixtflow.domain.Repairer;
 import edu.cjlu.fixtflow.domain.Skill;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -30,64 +28,81 @@ public final class DerbyRepairerDao implements RepairerDao {
     public List<Repairer> findAll() {
         String sql = "SELECT repairer_id, name, contact, skills, available "
                 + "FROM repairers ORDER BY name";
-        List<Repairer> repairers = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement(sql);
-                ResultSet rows = statement.executeQuery()) {
-            while (rows.next()) {
-                repairers.add(map(rows));
-            }
-            return repairers;
-        } catch (SQLException error) {
-            throw new IllegalStateException("Could not load repairers", error);
-        }
+        return JdbcQuery.queryMany(
+                connection,
+                sql,
+                DerbyRepairerDao::map,
+                "Could not load repairers"
+        );
     }
 
     @Override
     public Optional<Repairer> findById(String repairerId) {
         String sql = "SELECT repairer_id, name, contact, skills, available "
                 + "FROM repairers WHERE repairer_id = ?";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, repairerId);
-            try (ResultSet rows = statement.executeQuery()) {
-                return rows.next() ? Optional.of(map(rows)) : Optional.empty();
-            }
-        } catch (SQLException error) {
-            throw new IllegalStateException("Could not find repairer " + repairerId, error);
-        }
+        return JdbcQuery.queryOne(
+                connection,
+                sql,
+                statement -> statement.setString(1, repairerId),
+                DerbyRepairerDao::map,
+                "Could not find repairer " + repairerId
+        );
     }
 
     @Override
-    public List<Repairer> findBySkill(Skill skill) {
-        return findAll().stream()
-                .filter(repairer -> repairer.hasSkill(skill))
-                .toList();
+    public void upsertAll(Collection<Repairer> repairers) {
+        String updateSql = "UPDATE repairers SET name = ?, contact = ?, skills = ?, "
+                + "available = ? WHERE repairer_id = ?";
+        JdbcQuery.batchUpdate(
+                connection,
+                updateSql,
+                repairers,
+                (statement, repairer) -> {
+                    statement.setString(1, repairer.getName());
+                    statement.setString(2, repairer.getContact());
+                    statement.setString(3, encodeSkills(repairer));
+                    statement.setBoolean(4, repairer.isAvailable());
+                    statement.setString(5, repairer.getRepairerId());
+                },
+                "Could not update repairers"
+        );
+
+        String insertIfMissingSql = "INSERT INTO repairers "
+                + "(repairer_id, name, contact, skills, available) "
+                + "SELECT ?, ?, ?, ?, ? FROM SYSIBM.SYSDUMMY1 "
+                + "WHERE NOT EXISTS (SELECT 1 FROM repairers WHERE repairer_id = ?)";
+        JdbcQuery.batchUpdate(
+                connection,
+                insertIfMissingSql,
+                repairers,
+                (statement, repairer) -> {
+                    statement.setString(1, repairer.getRepairerId());
+                    statement.setString(2, repairer.getName());
+                    statement.setString(3, repairer.getContact());
+                    statement.setString(4, encodeSkills(repairer));
+                    statement.setBoolean(5, repairer.isAvailable());
+                    statement.setString(6, repairer.getRepairerId());
+                },
+                "Could not insert repairers"
+        );
     }
 
     @Override
-    public void replaceAll(Collection<Repairer> repairers) {
-        try {
-            try (PreparedStatement delete = connection.prepareStatement("DELETE FROM repairers")) {
-                delete.executeUpdate();
-            }
-            String sql = "INSERT INTO repairers "
-                    + "(repairer_id, name, contact, skills, available) VALUES (?, ?, ?, ?, ?)";
-            try (PreparedStatement insert = connection.prepareStatement(sql)) {
-                for (Repairer repairer : repairers) {
-                    insert.setString(1, repairer.getRepairerId());
-                    insert.setString(2, repairer.getName());
-                    insert.setString(3, repairer.getContact());
-                    insert.setString(4, repairer.getSkills().stream()
-                            .map(Skill::name)
-                            .sorted()
-                            .collect(Collectors.joining("|")));
-                    insert.setBoolean(5, repairer.isAvailable());
-                    insert.addBatch();
-                }
-                insert.executeBatch();
-            }
-        } catch (SQLException error) {
-            throw new IllegalStateException("Could not save repairers", error);
-        }
+    public void deleteAllNotIn(Collection<String> retainedIds) {
+        JdbcQuery.deleteAllNotIn(
+                connection,
+                "repairers",
+                "repairer_id",
+                retainedIds,
+                "Could not delete stale repairers"
+        );
+    }
+
+    private static String encodeSkills(Repairer repairer) {
+        return repairer.getSkills().stream()
+                .map(Skill::name)
+                .sorted()
+                .collect(Collectors.joining("|"));
     }
 
     private static Repairer map(ResultSet rows) throws SQLException {

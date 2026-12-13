@@ -135,6 +135,9 @@ public final class RepairJob {
         status = nextStatus;
     }
 
+    /**
+     * Records an assignment already approved by the application's matching policy.
+     */
     public void assignRepairer(Repairer repairer) {
         Objects.requireNonNull(repairer, "repairer must not be null");
         if (status != RepairStatus.QUEUED) {
@@ -142,15 +145,6 @@ public final class RepairJob {
         }
         if (assignedRepairer != null) {
             throw new IllegalStateException("The job already has a repairer");
-        }
-        if (!repairer.isAvailable()) {
-            throw new IllegalArgumentException("The repairer is not available");
-        }
-        if (!repairer.hasSkill(item.getRequiredSkill())) {
-            throw new IllegalArgumentException(
-                    "The repairer does not have the required skill: "
-                            + item.getRequiredSkill()
-            );
         }
         assignedRepairer = repairer;
     }

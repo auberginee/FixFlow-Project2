@@ -4,7 +4,6 @@ import edu.cjlu.fixtflow.domain.RepairJob;
 import edu.cjlu.fixtflow.domain.RepairSession;
 import edu.cjlu.fixtflow.domain.RepairStatus;
 import edu.cjlu.fixtflow.domain.Repairer;
-import edu.cjlu.fixtflow.domain.Skill;
 import edu.cjlu.fixtflow.domain.Visitor;
 import edu.cjlu.fixtflow.repository.RepairRepository;
 import edu.cjlu.fixtflow.repository.RepairSnapshot;
@@ -24,10 +23,22 @@ import java.util.stream.Collectors;
  */
 public final class RepairService {
 
-    private static final Set<RepairStatus> ACTIVE_ASSIGNMENT_STATUSES = Set.of(
-            RepairStatus.ASSIGNED,
+    private static final Set<RepairStatus> PENDING_SNAPSHOT_STATUSES = Set.of(
+            RepairStatus.REGISTERED,
+            RepairStatus.TRIAGED,
+            RepairStatus.QUEUED,
+            RepairStatus.WAITLISTED,
+            RepairStatus.ASSIGNED
+    );
+    private static final Set<RepairStatus> IN_PROGRESS_SNAPSHOT_STATUSES = Set.of(
             RepairStatus.IN_REPAIR,
             RepairStatus.WAITING_FOR_PART
+    );
+    private static final Set<RepairStatus> COMPLETED_SNAPSHOT_STATUSES = Set.of(
+            RepairStatus.COMPLETED,
+            RepairStatus.UNREPAIRABLE,
+            RepairStatus.REFERRED,
+            RepairStatus.COLLECTED
     );
 
     private final RepairRepository repository;
@@ -139,24 +150,12 @@ public final class RepairService {
 
     public List<Repairer> findEligibleRepairers(String jobId) {
         RepairJob job = requireJob(jobId);
-        Set<String> activeRepairerIds = jobs.values().stream()
-                .filter(candidate -> ACTIVE_ASSIGNMENT_STATUSES.contains(candidate.getStatus()))
-                .map(candidate -> candidate.getAssignedRepairer()
-                        .map(Repairer::getRepairerId)
-                        .orElse(null))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        return repairerMatcher.findEligible(job, new ArrayList<>(repairers.values()))
-                .stream()
-                .filter(repairer -> !activeRepairerIds.contains(repairer.getRepairerId()))
-                .toList();
-    }
-
-    public List<Repairer> findRepairersBySkill(Skill skill) {
-        return repairers.values().stream()
-                .filter(repairer -> repairer.hasSkill(skill))
-                .toList();
+        RepairerMatchingContext context = new RepairerMatchingContext(
+                job,
+                List.copyOf(repairers.values()),
+                List.copyOf(jobs.values())
+        );
+        return repairerMatcher.findEligible(context);
     }
 
     public void assignRepairer(String jobId, String repairerId) {
@@ -165,9 +164,7 @@ public final class RepairService {
         boolean eligible = findEligibleRepairers(jobId).stream()
                 .anyMatch(candidate -> candidate.getRepairerId().equals(repairerId));
         if (!eligible) {
-            throw new IllegalArgumentException(
-                    "Repairer is unavailable, skill-mismatched or already active"
-            );
+            throw new IllegalArgumentException("Repairer is not eligible for this job");
         }
         job.assignRepairer(repairer);
         job.changeStatus(RepairStatus.ASSIGNED);
@@ -191,19 +188,7 @@ public final class RepairService {
     }
 
     public List<RepairJob> searchJobs(String criteria) {
-        String query = criteria == null ? "" : criteria.trim().toLowerCase(Locale.ROOT);
-        return jobs.values().stream()
-                .filter(job -> query.isEmpty()
-                        || job.getJobId().toLowerCase(Locale.ROOT).contains(query)
-                        || job.getVisitor().getName().toLowerCase(Locale.ROOT).contains(query)
-                        || job.getStatus().name().toLowerCase(Locale.ROOT).contains(query)
-                        || job.getItem().getDescription()
-                                .toLowerCase(Locale.ROOT)
-                                .contains(query)
-                        || job.getItem().getFaultDescription()
-                                .toLowerCase(Locale.ROOT)
-                                .contains(query))
-                .toList();
+        return repository.searchJobs(criteria);
     }
 
     public String generateImpactReport() {
@@ -227,6 +212,52 @@ public final class RepairService {
 
     public Map<RepairStatus, Integer> getStatusCounts() {
         return repository.countJobsByStatus();
+    }
+
+    public OverviewSummary getOverviewSummary() {
+        int pending = jobs.values().stream()
+                .filter(job -> PENDING_SNAPSHOT_STATUSES.contains(job.getStatus()))
+                .mapToInt(ignored -> 1)
+                .sum();
+        int inProgress = jobs.values().stream()
+                .filter(job -> IN_PROGRESS_SNAPSHOT_STATUSES.contains(job.getStatus()))
+                .mapToInt(ignored -> 1)
+                .sum();
+        int completed = jobs.values().stream()
+                .filter(job -> COMPLETED_SNAPSHOT_STATUSES.contains(job.getStatus()))
+                .mapToInt(ignored -> 1)
+                .sum();
+        int unassigned = jobs.values().stream()
+                .filter(job -> job.getAssignedRepairer().isEmpty())
+                .mapToInt(ignored -> 1)
+                .sum();
+        int nearCapacity = (int) sessions.values().stream()
+                .filter(RepairSession::isOpen)
+                .filter(session -> session.getQueuedJobIds().size() * 5
+                        >= session.getCapacity() * 4)
+                .count();
+        List<RepairJob> recent = jobs.values().stream()
+                .sorted((left, right) ->
+                        right.getJobId().compareTo(left.getJobId()))
+                .limit(6)
+                .toList();
+
+        return new OverviewSummary(
+                visitors.size(),
+                (int) repairers.values().stream()
+                        .filter(Repairer::isAvailable)
+                        .count(),
+                (int) sessions.values().stream()
+                        .filter(RepairSession::isOpen)
+                        .count(),
+                pending,
+                pending,
+                inProgress,
+                completed,
+                unassigned,
+                nearCapacity,
+                recent
+        );
     }
 
     public List<Visitor> getVisitors() {

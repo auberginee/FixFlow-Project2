@@ -14,5 +14,7 @@ public interface VisitorDao {
 
     Optional<Visitor> findById(String visitorId);
 
-    void replaceAll(Collection<Visitor> visitors);
+    void upsertAll(Collection<Visitor> visitors);
+
+    void deleteAllNotIn(Collection<String> retainedIds);
 }

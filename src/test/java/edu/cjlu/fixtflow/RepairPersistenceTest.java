@@ -2,6 +2,7 @@ package edu.cjlu.fixtflow;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import edu.cjlu.fixtflow.dao.JobRow;
@@ -19,6 +20,7 @@ import edu.cjlu.fixtflow.domain.TextileItem;
 import edu.cjlu.fixtflow.domain.Visitor;
 import edu.cjlu.fixtflow.repository.RepairSnapshot;
 import java.sql.Connection;
+import java.util.EnumSet;
 import java.util.List;
 import org.junit.Test;
 
@@ -132,6 +134,57 @@ public class RepairPersistenceTest extends DerbyTestSupport {
     }
 
     @Test
+    public void repositoryRoundTripsRepairerSkills() {
+        Repairer repairer = new Repairer(
+                "R-030",
+                "Ming",
+                "ming@example.com",
+                EnumSet.of(Skill.BICYCLES, Skill.ELECTRONICS, Skill.TEXTILES),
+                true
+        );
+        repository.save(new RepairSnapshot(
+                List.of(),
+                List.of(repairer),
+                List.of(),
+                List.of()
+        ));
+
+        Repairer loaded = repository.load().repairers().get(0);
+
+        assertTrue(loaded.getSkills().contains(Skill.BICYCLES));
+        assertTrue(loaded.getSkills().contains(Skill.ELECTRONICS));
+        assertTrue(loaded.getSkills().contains(Skill.TEXTILES));
+    }
+
+    @Test
+    public void repositorySaveUpdatesExistingRowsAndRemovesMissingRows() {
+        Visitor original = visitor("V-040", "Original");
+        Visitor renamed = new Visitor(
+                "V-040",
+                "Renamed",
+                "renamed@example.com",
+                "13900000000"
+        );
+        repository.save(new RepairSnapshot(
+                List.of(original),
+                List.of(),
+                List.of(),
+                List.of()
+        ));
+
+        repository.save(new RepairSnapshot(
+                List.of(renamed),
+                List.of(),
+                List.of(),
+                List.of()
+        ));
+        assertEquals("Renamed", repository.load().visitors().get(0).getName());
+
+        repository.save(new RepairSnapshot(List.of(), List.of(), List.of(), List.of()));
+        assertTrue(repository.load().visitors().isEmpty());
+    }
+
+    @Test
     public void repositorySaveIsAtomicWhenForeignKeyIsInvalid() {
         Visitor visitor = visitor("V-020", "Tao");
         RepairSession session = session("S-020", 2);
@@ -159,17 +212,15 @@ public class RepairPersistenceTest extends DerbyTestSupport {
                 ""
         );
 
-        try {
-            repository.save(new RepairSnapshot(
+        assertThrows(
+                RuntimeException.class,
+                () -> repository.save(new RepairSnapshot(
                     List.of(visitor),
                     List.of(),
                     List.of(session),
                     List.of(valid, invalid)
-            ));
-        } catch (RuntimeException expected) {
-            assertTrue(expected.getMessage().contains("Database transaction failed")
-                    || expected.getMessage().contains("Could not save"));
-        }
+                ))
+        );
 
         assertEquals(1, repository.load().jobs().size());
     }

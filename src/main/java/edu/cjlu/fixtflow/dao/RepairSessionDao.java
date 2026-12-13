@@ -14,7 +14,7 @@ public interface RepairSessionDao {
 
     Optional<RepairSession> findById(String sessionId);
 
-    List<RepairSession> findOpen();
+    void upsertAll(Collection<RepairSession> sessions);
 
-    void replaceAll(Collection<RepairSession> sessions);
+    void deleteAllNotIn(Collection<String> retainedIds);
 }

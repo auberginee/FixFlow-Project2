@@ -2,10 +2,8 @@ package edu.cjlu.fixtflow.dao;
 
 import edu.cjlu.fixtflow.domain.Visitor;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -24,53 +22,71 @@ public final class DerbyVisitorDao implements VisitorDao {
     @Override
     public List<Visitor> findAll() {
         String sql = "SELECT visitor_id, name, email, phone FROM visitors ORDER BY name";
-        List<Visitor> visitors = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement(sql);
-                ResultSet rows = statement.executeQuery()) {
-            while (rows.next()) {
-                visitors.add(map(rows));
-            }
-            return visitors;
-        } catch (SQLException error) {
-            throw new IllegalStateException("Could not load visitors", error);
-        }
+        return JdbcQuery.queryMany(
+                connection,
+                sql,
+                DerbyVisitorDao::map,
+                "Could not load visitors"
+        );
     }
 
     @Override
     public Optional<Visitor> findById(String visitorId) {
         String sql = "SELECT visitor_id, name, email, phone "
                 + "FROM visitors WHERE visitor_id = ?";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, visitorId);
-            try (ResultSet rows = statement.executeQuery()) {
-                return rows.next() ? Optional.of(map(rows)) : Optional.empty();
-            }
-        } catch (SQLException error) {
-            throw new IllegalStateException("Could not find visitor " + visitorId, error);
-        }
+        return JdbcQuery.queryOne(
+                connection,
+                sql,
+                statement -> statement.setString(1, visitorId),
+                DerbyVisitorDao::map,
+                "Could not find visitor " + visitorId
+        );
     }
 
     @Override
-    public void replaceAll(Collection<Visitor> visitors) {
-        try {
-            try (PreparedStatement delete = connection.prepareStatement("DELETE FROM visitors")) {
-                delete.executeUpdate();
-            }
-            String sql = "INSERT INTO visitors (visitor_id, name, email, phone) "
-                    + "VALUES (?, ?, ?, ?)";
-            try (PreparedStatement insert = connection.prepareStatement(sql)) {
-                for (Visitor visitor : visitors) {
-                    insert.setString(1, visitor.getVisitorId());
-                    insert.setString(2, visitor.getName());
-                    insert.setString(3, visitor.getEmail());
-                    insert.setString(4, visitor.getPhone());
-                    insert.addBatch();
-                }
-                insert.executeBatch();
-            }
-        } catch (SQLException error) {
-            throw new IllegalStateException("Could not save visitors", error);
-        }
+    public void upsertAll(Collection<Visitor> visitors) {
+        String updateSql = "UPDATE visitors SET name = ?, email = ?, phone = ? "
+                + "WHERE visitor_id = ?";
+        JdbcQuery.batchUpdate(
+                connection,
+                updateSql,
+                visitors,
+                (statement, visitor) -> {
+                    statement.setString(1, visitor.getName());
+                    statement.setString(2, visitor.getEmail());
+                    statement.setString(3, visitor.getPhone());
+                    statement.setString(4, visitor.getVisitorId());
+                },
+                "Could not update visitors"
+        );
+
+        String insertSql = "INSERT INTO visitors (visitor_id, name, email, phone) "
+                + "SELECT ?, ?, ?, ? FROM SYSIBM.SYSDUMMY1 "
+                + "WHERE NOT EXISTS (SELECT 1 FROM visitors WHERE visitor_id = ?)";
+        JdbcQuery.batchUpdate(
+                connection,
+                insertSql,
+                visitors,
+                (statement, visitor) -> {
+                    statement.setString(1, visitor.getVisitorId());
+                    statement.setString(2, visitor.getName());
+                    statement.setString(3, visitor.getEmail());
+                    statement.setString(4, visitor.getPhone());
+                    statement.setString(5, visitor.getVisitorId());
+                },
+                "Could not insert visitors"
+        );
+    }
+
+    @Override
+    public void deleteAllNotIn(Collection<String> retainedIds) {
+        JdbcQuery.deleteAllNotIn(
+                connection,
+                "visitors",
+                "visitor_id",
+                retainedIds,
+                "Could not delete stale visitors"
+        );
     }
 
     private static Visitor map(ResultSet rows) throws SQLException {

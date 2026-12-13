@@ -22,7 +22,9 @@ public interface RepairJobDao {
 
     Map<RepairStatus, Integer> countByStatus();
 
-    void replaceAll(Collection<JobRow> jobs);
+    void upsertAll(Collection<JobRow> jobs);
+
+    void deleteAllNotIn(Collection<String> retainedIds);
 
     default Map<RepairStatus, Integer> emptyCounts() {
         Map<RepairStatus, Integer> counts = new EnumMap<>(RepairStatus.class);

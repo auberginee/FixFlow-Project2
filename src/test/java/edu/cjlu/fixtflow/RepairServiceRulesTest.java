@@ -107,4 +107,63 @@ public class RepairServiceRulesTest extends DerbyTestSupport {
         assertTrue(item.requiresSafetyCheck());
         assertTrue(item.hasBrakeIssue());
     }
+
+    @Test
+    public void buildsOverviewSummaryAcrossPendingInProgressAndCompleted() {
+        RepairService service = new RepairService(repository, new SkillBasedRepairerMatcher());
+        Visitor visitor = visitor("V-400", "Hana");
+        RepairSession session = session("S-400", 2);
+        service.addVisitor(visitor);
+        service.createSession(session);
+        service.addRepairer(repairer("R-400", "Ming", Skill.ELECTRONICS, true));
+
+        RepairJob job = job("J-400", visitor, session);
+        service.registerRepairJob(job);
+        var pendingSummary = service.getOverviewSummary();
+        assertEquals(1, pendingSummary.totalVisitors());
+        assertEquals(1, pendingSummary.availableRepairers());
+        assertEquals(1, pendingSummary.openSessions());
+        assertEquals(1, pendingSummary.pendingJobs());
+        assertEquals(1, pendingSummary.totalJobs());
+        assertEquals("J-400", pendingSummary.recentJobs().get(0).getJobId());
+
+        service.assignRepairer("J-400", "R-400");
+        service.changeJobStatus("J-400", RepairStatus.IN_REPAIR);
+        assertEquals(1, service.getOverviewSummary().inProgressJobs());
+
+        service.recordOutcome("J-400", "Replaced the charging port.");
+        service.changeJobStatus("J-400", RepairStatus.COMPLETED);
+        assertEquals(1, service.getOverviewSummary().completedJobs());
+    }
+
+    @Test
+    public void reportsUnassignedJobsAndSessionsNearCapacity() {
+        RepairService service = new RepairService(repository, new SkillBasedRepairerMatcher());
+        Visitor visitor = visitor("V-410", "Nora");
+        RepairSession session = session("S-410", 2);
+        service.addVisitor(visitor);
+        service.createSession(session);
+        service.registerRepairJob(job("J-410", visitor, session));
+        service.registerRepairJob(job("J-411", visitor, session));
+
+        var summary = service.getOverviewSummary();
+        assertEquals(2, summary.pendingJobs());
+        assertEquals(2, summary.unassignedJobs());
+        assertEquals(1, summary.sessionsNearCapacity());
+    }
+
+    @Test
+    public void serviceSearchUsesRepositoryAndFindsVisitorId() {
+        RepairService service = new RepairService(repository, new SkillBasedRepairerMatcher());
+        Visitor visitor = visitor("V-500", "Iris");
+        RepairSession session = session("S-500", 2);
+        service.addVisitor(visitor);
+        service.createSession(session);
+        service.registerRepairJob(job("J-500", visitor, session));
+
+        var matches = service.searchJobs("V-500");
+
+        assertEquals(1, matches.size());
+        assertEquals("J-500", matches.get(0).getJobId());
+    }
 }
