@@ -112,14 +112,10 @@ final class RepairJobMapper {
 
     private static void restoreSessionMembership(RepairSession session, RepairJob job) {
         if (job.getStatus() == RepairStatus.WAITLISTED) {
-            session.addToWaitlist(job.getJobId());
+            session.restoreWaitlistMembership(job.getJobId());
         } else if (job.getStatus() != RepairStatus.REGISTERED
                 && job.getStatus() != RepairStatus.TRIAGED) {
-            if (!session.tryAddToQueue(job.getJobId())) {
-                throw new IllegalStateException(
-                        "Session " + session.getSessionId() + " is over capacity"
-                );
-            }
+            session.restoreQueueMembership(job.getJobId());
         }
     }
 

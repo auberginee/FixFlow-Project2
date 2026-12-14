@@ -225,6 +225,43 @@ public class RepairPersistenceTest extends DerbyTestSupport {
         assertEquals(1, repository.load().jobs().size());
     }
 
+    @Test
+    public void reloadsHistoricalQueueMembershipForClosedSessions() {
+        Visitor visitor = visitor("V-050", "Lin");
+        RepairSession session = session("S-050", 1);
+        RepairJob queued = queuedJob(
+                "J-050",
+                visitor,
+                session,
+                new ElectronicItem("I-050", "Kettle", "No power", "220V", false)
+        );
+        RepairJob waitlisted = RepairJob.restore(
+                "J-051",
+                visitor,
+                session,
+                new TextileItem("I-051", "Jacket", "Broken zip", "Nylon", true),
+                AppointmentType.WALK_IN,
+                RepairStatus.WAITLISTED,
+                null,
+                ""
+        );
+        visitor.addJobId(waitlisted.getJobId());
+        session.addToWaitlist(waitlisted.getJobId());
+        session.close();
+
+        repository.save(new RepairSnapshot(
+                List.of(visitor),
+                List.of(),
+                List.of(session),
+                List.of(queued, waitlisted)
+        ));
+
+        RepairSession loaded = repository.load().sessions().get(0);
+        assertEquals(false, loaded.isOpen());
+        assertTrue(loaded.getQueuedJobIds().contains("J-050"));
+        assertTrue(loaded.getWaitlistedJobIds().contains("J-051"));
+    }
+
     private static RepairJob queuedJob(
             String jobId,
             Visitor visitor,

@@ -108,6 +108,28 @@ public final class RepairSession {
         waitlistedJobIds.add(id);
     }
 
+    /**
+     * Rebuilds persisted queue membership without applying new-booking rules.
+     *
+     * <p>Closed sessions still retain their historical queue for reporting and
+     * display, so database restoration must be independent of the session's
+     * current open state.</p>
+     */
+    public void restoreQueueMembership(String jobId) {
+        String id = requireText(jobId, "jobId");
+        ensureNotRegistered(id);
+        queuedJobIds.add(id);
+    }
+
+    /**
+     * Rebuilds persisted waitlist membership without applying new-booking rules.
+     */
+    public void restoreWaitlistMembership(String jobId) {
+        String id = requireText(jobId, "jobId");
+        ensureNotRegistered(id);
+        waitlistedJobIds.add(id);
+    }
+
     public boolean promoteFromWaitlist(String jobId) {
         String id = requireText(jobId, "jobId");
         if (!open) {
@@ -128,6 +150,10 @@ public final class RepairSession {
         if (!open) {
             throw new IllegalStateException("The repair session is closed");
         }
+        ensureNotRegistered(jobId);
+    }
+
+    private void ensureNotRegistered(String jobId) {
         if (queuedJobIds.contains(jobId) || waitlistedJobIds.contains(jobId)) {
             throw new IllegalArgumentException("Job is already registered in this session");
         }
