@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FixFlow Code Structure</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #020617;
+    }
+
+    body {
+      color: #f8fafc;
+      font-family: "JetBrains Mono", monospace;
+    }
+
+    .container {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 18px;
+      width: 1920px;
+      height: 1080px;
+      padding: 46px 64px 28px;
+      background:
+        radial-gradient(circle at 16% 5%, rgba(34, 211, 238, 0.08), transparent 26%),
+        radial-gradient(circle at 86% 94%, rgba(167, 139, 250, 0.07), transparent 28%),
+        #020617;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .pulse-dot {
+      width: 14px;
+      height: 14px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #22d3ee;
+      box-shadow: 0 0 0 7px rgba(34, 211, 238, 0.08);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.42; }
+    }
+
+    h1 {
+      font-size: 38px;
+      font-weight: 700;
+      letter-spacing: -0.045em;
+    }
+
+    .subtitle {
+      margin: 11px 0 0 32px;
+      color: #94a3b8;
+      font-size: 14px;
+      letter-spacing: 0.035em;
+    }
+
+    .diagram-container {
+      min-height: 0;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      border-radius: 20px;
+      background: rgba(15, 23, 42, 0.54);
+      box-shadow: inset 0 0 80px rgba(15, 23, 42, 0.34);
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .footer {
+      color: #475569;
+      font-size: 11px;
+      text-align: center;
+      letter-spacing: 0.045em;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+    }
+
+    .toolbar-toggle {
+      padding: 4px 9px;
+      border: 0;
+      border-radius: 7px;
+      color: #475569;
+      background: transparent;
+      font-family: inherit;
+      font-size: 21px;
+      line-height: 1;
+      cursor: pointer;
+      transition: color 0.2s, background 0.2s;
+    }
+
+    .toolbar-toggle:hover {
+      color: #cbd5e1;
+      background: rgba(30, 41, 59, 0.65);
+    }
+
+    .toolbar-actions {
+      display: none;
+      gap: 8px;
+    }
+
+    .toolbar.expanded .toolbar-actions {
+      display: flex;
+    }
+
+    .toolbar-actions button {
+      padding: 7px 13px;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      color: #94a3b8;
+      background: rgba(30, 41, 59, 0.82);
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .toolbar-actions button:hover {
+      color: #fff;
+      border-color: #475569;
+      background: rgba(51, 65, 85, 0.82);
+    }
+
+    @media print {
+      .toolbar {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container" id="report-container">
+    <header>
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>FixFlow Code Structure</h1>
+        <div class="toolbar">
+          <div class="toolbar-actions">
+            <button onclick="copyAsImage(this)">📋 Copy</button>
+            <button onclick="downloadPNG(this)">🖼️ PNG</button>
+            <button onclick="downloadPDF(this)">📄 PDF</button>
+          </div>
+          <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="Export options" aria-label="Export options">⋯</button>
+        </div>
+      </div>
+      <p class="subtitle">Five-layer architecture of the FixFlow campus repair clinic</p>
+    </header>
+
+    <section class="diagram-container" aria-label="FixFlow layered code structure">
+      <svg viewBox="0 0 1792 820" role="img" aria-labelledby="diagram-title diagram-desc">
+        <title id="diagram-title">FixFlow five-layer code structure</title>
+        <desc id="diagram-desc">Presentation, business logic, domain model, data access, and database layers.</desc>
+
+        <defs>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.55"/>
+          </pattern>
+          <marker id="arrow" markerWidth="11" markerHeight="8" refX="9.5" refY="4" orient="auto">
+            <polygon points="0 0, 11 4, 0 8" fill="#475569"/>
+          </marker>
+          <linearGradient id="ui-accent" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#22d3ee" stop-opacity="0.24"/>
+            <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="service-accent" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#34d399" stop-opacity="0.2"/>
+            <stop offset="1" stop-color="#34d399" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="domain-accent" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#fb7185" stop-opacity="0.2"/>
+            <stop offset="1" stop-color="#fb7185" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="data-accent" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#94a3b8" stop-opacity="0.18"/>
+            <stop offset="1" stop-color="#94a3b8" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="db-accent" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#a78bfa" stop-opacity="0.24"/>
+            <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+
+        <rect width="1792" height="820" fill="url(#grid)"/>
+
+        <!-- Dependency arrows -->
+        <g stroke="#475569" stroke-width="2" marker-end="url(#arrow)">
+          <line x1="896" y1="204" x2="896" y2="241"/>
+          <line x1="896" y1="344" x2="896" y2="381"/>
+          <line x1="896" y1="484" x2="896" y2="521"/>
+          <line x1="896" y1="624" x2="896" y2="661"/>
+        </g>
+
+        <!-- 01 Presentation -->
+        <rect x="296" y="78" width="1200" height="126" rx="12" fill="#0f172a"/>
+        <rect x="296" y="78" width="1200" height="126" rx="12" fill="rgba(8, 51, 68, 0.52)" stroke="#22d3ee" stroke-width="2"/>
+        <rect x="296" y="78" width="430" height="126" rx="12" fill="url(#ui-accent)"/>
+        <rect x="296" y="78" width="9" height="126" rx="4.5" fill="#22d3ee"/>
+        <text x="338" y="133" fill="#22d3ee" font-size="18" font-weight="600">01</text>
+        <text x="390" y="136" fill="#ffffff" font-size="42" font-weight="700" letter-spacing="0.04em">UI</text>
+        <text x="390" y="169" fill="#94a3b8" font-size="16">User interface and interaction</text>
+        <text x="1448" y="149" fill="#22d3ee" font-size="14" font-weight="600" text-anchor="end">PRESENTATION</text>
+
+        <!-- 02 Business Logic -->
+        <rect x="296" y="218" width="1200" height="126" rx="12" fill="#0f172a"/>
+        <rect x="296" y="218" width="1200" height="126" rx="12" fill="rgba(6, 78, 59, 0.52)" stroke="#34d399" stroke-width="2"/>
+        <rect x="296" y="218" width="430" height="126" rx="12" fill="url(#service-accent)"/>
+        <rect x="296" y="218" width="9" height="126" rx="4.5" fill="#34d399"/>
+        <text x="338" y="273" fill="#34d399" font-size="18" font-weight="600">02</text>
+        <text x="390" y="276" fill="#ffffff" font-size="42" font-weight="700" letter-spacing="0.04em">Service</text>
+        <text x="390" y="309" fill="#94a3b8" font-size="16">Use cases and business rules</text>
+        <text x="1448" y="289" fill="#34d399" font-size="14" font-weight="600" text-anchor="end">BUSINESS LOGIC</text>
+
+        <!-- 03 Domain Model -->
+        <rect x="296" y="358" width="1200" height="126" rx="12" fill="#0f172a"/>
+        <rect x="296" y="358" width="1200" height="126" rx="12" fill="rgba(136, 19, 55, 0.45)" stroke="#fb7185" stroke-width="2"/>
+        <rect x="296" y="358" width="430" height="126" rx="12" fill="url(#domain-accent)"/>
+        <rect x="296" y="358" width="9" height="126" rx="4.5" fill="#fb7185"/>
+        <text x="338" y="413" fill="#fb7185" font-size="18" font-weight="600">03</text>
+        <text x="390" y="416" fill="#ffffff" font-size="42" font-weight="700" letter-spacing="0.04em">Domain</text>
+        <text x="390" y="449" fill="#94a3b8" font-size="16">Core business objects and rules</text>
+        <text x="1448" y="429" fill="#fb7185" font-size="14" font-weight="600" text-anchor="end">MODEL</text>
+
+        <!-- 04 Data Access -->
+        <rect x="296" y="498" width="1200" height="126" rx="12" fill="#0f172a"/>
+        <rect x="296" y="498" width="1200" height="126" rx="12" fill="rgba(30, 41, 59, 0.68)" stroke="#94a3b8" stroke-width="2"/>
+        <rect x="296" y="498" width="430" height="126" rx="12" fill="url(#data-accent)"/>
+        <rect x="296" y="498" width="9" height="126" rx="4.5" fill="#94a3b8"/>
+        <text x="338" y="553" fill="#94a3b8" font-size="18" font-weight="600">04</text>
+        <text x="390" y="556" fill="#ffffff" font-size="42" font-weight="700" letter-spacing="0.04em">Repository / DAO</text>
+        <text x="390" y="589" fill="#94a3b8" font-size="16">Data access and persistence operations</text>
+        <text x="1448" y="569" fill="#cbd5e1" font-size="14" font-weight="600" text-anchor="end">DATA ACCESS</text>
+
+        <!-- 05 Database -->
+        <rect x="296" y="638" width="1200" height="126" rx="12" fill="#0f172a"/>
+        <rect x="296" y="638" width="1200" height="126" rx="12" fill="rgba(76, 29, 149, 0.48)" stroke="#a78bfa" stroke-width="2"/>
+        <rect x="296" y="638" width="430" height="126" rx="12" fill="url(#db-accent)"/>
+        <rect x="296" y="638" width="9" height="126" rx="4.5" fill="#a78bfa"/>
+        <text x="338" y="693" fill="#a78bfa" font-size="18" font-weight="600">05</text>
+        <text x="390" y="696" fill="#ffffff" font-size="42" font-weight="700" letter-spacing="0.04em">Database</text>
+        <text x="390" y="729" fill="#94a3b8" font-size="16">Persistent data storage</text>
+        <text x="1448" y="709" fill="#a78bfa" font-size="14" font-weight="600" text-anchor="end">APACHE DERBY</text>
+
+        <!-- Dependency direction -->
+        <text x="170" y="91" fill="#64748b" font-size="13">HIGH</text>
+        <line x1="190" y1="111" x2="190" y2="703" stroke="#334155" stroke-width="1.5" stroke-dasharray="5,6"/>
+        <line x1="190" y1="703" x2="190" y2="727" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <text x="170" y="744" fill="#64748b" font-size="13">LOW</text>
+        <text x="170" y="393" fill="#475569" font-size="12" transform="rotate(-90 170 393)" text-anchor="middle">DEPENDENCY DIRECTION</text>
+
+        <!-- Legend below all layer boundaries -->
+        <g fill="#94a3b8" font-size="12">
+          <text x="296" y="803" fill="#cbd5e1" font-size="13" font-weight="600">LAYERS</text>
+          <circle cx="386" cy="798" r="5" fill="#22d3ee"/>
+          <text x="400" y="803">UI</text>
+          <circle cx="548" cy="798" r="5" fill="#34d399"/>
+          <text x="562" y="803">Service</text>
+          <circle cx="731" cy="798" r="5" fill="#fb7185"/>
+          <text x="745" y="803">Domain</text>
+          <circle cx="903" cy="798" r="5" fill="#94a3b8"/>
+          <text x="917" y="803">Repository / DAO</text>
+          <circle cx="1056" cy="798" r="5" fill="#a78bfa"/>
+          <text x="1070" y="803">Database</text>
+          <line x1="1248" y1="798" x2="1292" y2="798" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+          <text x="1305" y="803">Layer dependency</text>
+        </g>
+      </svg>
+    </section>
+
+    <footer class="footer">FIXFLOW · CAMPUS REPAIR CLINIC · FIVE-LAYER CODE STRUCTURE</footer>
+  </main>
+
+  <script>
+    async function captureDiagram() {
+      const el = document.getElementById('report-container');
+      const rect = el.getBoundingClientRect();
+      return html2canvas(document.body, {
+        backgroundColor: '#020617',
+        scale: 1,
+        useCORS: true,
+        ignoreElements: element => element.classList && element.classList.contains('toolbar'),
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height
+      });
+    }
+
+    async function copyAsImage(button) {
+      const original = button.textContent;
+      try {
+        const canvas = await captureDiagram();
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+        button.textContent = '✓ Copied';
+      } catch (error) {
+        button.textContent = '✗ Failed';
+      }
+      setTimeout(() => button.textContent = original, 2000);
+    }
+
+    async function downloadPNG(button) {
+      const original = button.textContent;
+      button.textContent = '⏳ ...';
+      try {
+        const canvas = await captureDiagram();
+        const link = document.createElement('a');
+        link.download = 'fixflow-code-structure-1920x1080.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        button.textContent = '✓ Downloaded';
+      } catch (error) {
+        button.textContent = '✗ Failed';
+      }
+      setTimeout(() => button.textContent = original, 2000);
+    }
+
+    async function downloadPDF(button) {
+      const original = button.textContent;
+      button.textContent = '⏳ ...';
+      try {
+        const canvas = await captureDiagram();
+        const imageData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({
+          orientation: 'landscape',
+          unit: 'px',
+          format: [1920, 1080],
+          hotfixes: ['px_scaling']
+        });
+        pdf.addImage(imageData, 'PNG', 0, 0, 1920, 1080);
+        pdf.save('fixflow-code-structure-1920x1080.pdf');
+        button.textContent = '✓ Downloaded';
+      } catch (error) {
+        button.textContent = '✗ Failed';
+      }
+      setTimeout(() => button.textContent = original, 2000);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FixFlow 代码结构与执行流程</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      padding: 2rem;
+      color: #f8fafc;
+      background: #020617;
+      font-family: "JetBrains Mono", "Microsoft YaHei", monospace;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1480px;
+      margin: 0 auto;
+    }
+
+    .header {
+      margin-bottom: 1.5rem;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 0.55rem;
+    }
+
+    .pulse-dot {
+      width: 12px;
+      height: 12px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #22d3ee;
+      box-shadow: 0 0 0 5px rgba(34, 211, 238, 0.08);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    h1 {
+      font-size: clamp(1.45rem, 2.6vw, 2rem);
+      font-weight: 700;
+      letter-spacing: -0.035em;
+    }
+
+    .subtitle {
+      margin-left: 1.75rem;
+      color: #94a3b8;
+      font-size: 0.8rem;
+      line-height: 1.7;
+    }
+
+    .diagram-container {
+      padding: 0.75rem;
+      overflow-x: auto;
+      border: 1px solid #1e293b;
+      border-radius: 1rem;
+      background:
+        radial-gradient(circle at 18% 9%, rgba(34, 211, 238, 0.06), transparent 28%),
+        rgba(15, 23, 42, 0.52);
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      min-width: 1180px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+
+    .card {
+      padding: 1.15rem 1.25rem;
+      border: 1px solid #1e293b;
+      border-radius: 0.75rem;
+      background: rgba(15, 23, 42, 0.56);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .card-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; }
+
+    .card h3 {
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .card ul {
+      list-style: none;
+      color: #94a3b8;
+      font-size: 0.7rem;
+      line-height: 1.8;
+    }
+
+    .card code {
+      color: #cbd5e1;
+      font-family: inherit;
+    }
+
+    .footer {
+      margin-top: 1.25rem;
+      color: #475569;
+      font-size: 0.68rem;
+      text-align: center;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+
+    .toolbar-toggle {
+      padding: 0.25rem 0.5rem;
+      border: 0;
+      border-radius: 0.375rem;
+      color: #64748b;
+      background: transparent;
+      font-size: 1.25rem;
+      line-height: 1;
+      cursor: pointer;
+      transition: color 0.2s, background 0.2s;
+    }
+
+    .toolbar-toggle:hover {
+      color: #cbd5e1;
+      background: rgba(30, 41, 59, 0.6);
+    }
+
+    .toolbar-actions {
+      display: none;
+      gap: 0.5rem;
+    }
+
+    .toolbar.expanded .toolbar-actions {
+      display: flex;
+    }
+
+    .toolbar-actions button {
+      padding: 0.375rem 0.75rem;
+      border: 1px solid #334155;
+      border-radius: 0.375rem;
+      color: #94a3b8;
+      background: rgba(30, 41, 59, 0.8);
+      font-family: inherit;
+      font-size: 0.72rem;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .toolbar-actions button:hover {
+      color: white;
+      border-color: #475569;
+      background: rgba(51, 65, 85, 0.8);
+    }
+
+    @media (max-width: 900px) {
+      body { padding: 1rem; }
+      .cards { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      body { padding: 1rem; background: #020617; }
+      .toolbar { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="report-container">
+    <header class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>FixFlow 代码结构与执行流程</h1>
+        <div class="toolbar">
+          <div class="toolbar-actions">
+            <button onclick="copyAsImage(this)">📋 复制</button>
+            <button onclick="downloadPNG(this)">🖼️ PNG</button>
+            <button onclick="downloadPDF(this)">📄 PDF</button>
+          </div>
+          <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="导出选项" aria-label="导出选项">⋯</button>
+        </div>
+      </div>
+      <p class="subtitle">Java 17 · Swing · Apache Derby · 分层桌面应用 · 依据 <span style="color:#cbd5e1">fixflow2/src/main/java</span> 的实际依赖关系绘制</p>
+    </header>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1400 1230" role="img" aria-labelledby="diagram-title diagram-desc">
+        <title id="diagram-title">FixFlow code structure and request flow</title>
+        <desc id="diagram-desc">Layered architecture from Swing UI through RepairService, domain model, repository, DAO and Derby, with mutation path and repair job state machine.</desc>
+
+        <defs>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.55"/>
+          </pattern>
+          <marker id="arrow-slate" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8"/>
+          </marker>
+          <marker id="arrow-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#22d3ee"/>
+          </marker>
+          <marker id="arrow-emerald" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#34d399"/>
+          </marker>
+          <marker id="arrow-violet" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#a78bfa"/>
+          </marker>
+          <marker id="arrow-orange" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fb923c"/>
+          </marker>
+          <marker id="arrow-rose" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fb7185"/>
+          </marker>
+        </defs>
+
+        <rect width="1400" height="1230" fill="url(#grid)"/>
+
+        <!-- Dependency and data-flow lines are drawn early so component cards mask them. -->
+        <g fill="none" stroke-linejoin="round">
+          <path d="M 260 80 H 315" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-slate)"/>
+          <path d="M 680 80 H 715" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-slate)"/>
+          <path d="M 520 124 V 180" stroke="#22d3ee" stroke-width="1.7" marker-end="url(#arrow-cyan)"/>
+          <path d="M 440 395 V 418" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrow-emerald)"/>
+          <path d="M 850 520 H 872" stroke="#fb7185" stroke-width="1.8" marker-end="url(#arrow-rose)"/>
+          <path d="M 455 660 V 693" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#arrow-violet)"/>
+          <path d="M 855 785 H 872" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#arrow-violet)"/>
+          <path d="M 1120 820 V 835" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrow-violet)"/>
+          <path d="M 1115 915 V 946" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrow-violet)"/>
+
+          <path d="M 700 310 V 322" stroke="#fb923c" stroke-width="1.45" stroke-dasharray="5,4" marker-end="url(#arrow-orange)"/>
+          <path d="M 1180 326 V 314" stroke="#fb923c" stroke-width="1.45" stroke-dasharray="5,4" marker-end="url(#arrow-orange)"/>
+          <path d="M 520 700 C 585 675 760 672 800 700" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-emerald)"/>
+
+          <path d="M 245 1040 H 245 V 690" stroke="#34d399" stroke-width="1.35" stroke-dasharray="6,5" marker-end="url(#arrow-emerald)"/>
+          <path d="M 905 785 H 900 V 690" stroke="#a78bfa" stroke-width="1.35" stroke-dasharray="6,5"/>
+        </g>
+
+        <g fill="#94a3b8" font-size="8.5" text-anchor="middle">
+          <text x="291" y="72">打开应用</text>
+          <text x="699" y="72">组装依赖</text>
+          <text x="531" y="155" text-anchor="start" fill="#22d3ee">new MainFrame(service, eventBus)</text>
+          <text x="449" y="410" text-anchor="start" fill="#34d399">调用业务用例</text>
+          <text x="861" y="507" text-anchor="middle" fill="#fb7185">使用领域对象</text>
+          <text x="464" y="680" text-anchor="start" fill="#a78bfa">load / save / search / count</text>
+          <text x="864" y="777" text-anchor="middle" fill="#a78bfa">DAO</text>
+          <text x="1110" y="931" text-anchor="end" fill="#fb7185">snapshot ↔ rows</text>
+          <text x="708" y="320" text-anchor="start" fill="#fb923c">publish(change)</text>
+          <text x="1188" y="322" text-anchor="start" fill="#fb923c">refreshData()</text>
+        </g>
+
+        <!-- Runtime bootstrap -->
+        <rect x="50" y="48" width="210" height="64" rx="7" fill="#0f172a"/>
+        <rect x="50" y="48" width="210" height="64" rx="7" fill="rgba(30, 41, 59, 0.65)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="155" y="73" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">Clinic operator</text>
+        <text x="155" y="91" fill="#94a3b8" font-size="8.5" text-anchor="middle">桌面交互 / Swing</text>
+
+        <rect x="320" y="48" width="360" height="76" rx="7" fill="#0f172a"/>
+        <rect x="320" y="48" width="360" height="76" rx="7" fill="rgba(8, 51, 68, 0.46)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="500" y="72" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">FixFlowApplication.main()</text>
+        <text x="500" y="89" fill="#94a3b8" font-size="8.5" text-anchor="middle">SwingUtilities.invokeLater(...)</text>
+        <text x="500" y="104" fill="#22d3ee" font-size="8" text-anchor="middle">应用入口 + 启动错误处理</text>
+
+        <rect x="720" y="48" width="640" height="76" rx="7" fill="#0f172a"/>
+        <rect x="720" y="48" width="640" height="76" rx="7" fill="rgba(30, 41, 59, 0.66)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="1040" y="70" fill="#f8fafc" font-size="10.5" font-weight="600" text-anchor="middle">依赖组装 / Composition Root</text>
+        <text x="1040" y="90" fill="#cbd5e1" font-size="8.3" text-anchor="middle">DatabaseManager.INSTANCE → DerbyRepairRepository → SkillBasedRepairerMatcher</text>
+        <text x="1040" y="106" fill="#94a3b8" font-size="8.3" text-anchor="middle">→ RepairService → ApplicationEventBus → MainFrame；JVM 退出时 shutdown Derby</text>
+
+        <!-- UI layer -->
+        <rect x="40" y="180" width="1320" height="235" rx="12" fill="rgba(8, 51, 68, 0.07)" stroke="#22d3ee" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="58" y="201" fill="#22d3ee" font-size="10" font-weight="600">UI LAYER · edu.cjlu.fixtflow.ui</text>
+        <text x="1342" y="201" fill="#64748b" font-size="8" text-anchor="end">Swing / CardLayout / Observer</text>
+
+        <rect x="70" y="216" width="230" height="94" rx="6" fill="#0f172a"/>
+        <rect x="70" y="216" width="230" height="94" rx="6" fill="rgba(8, 51, 68, 0.5)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="185" y="240" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">MainFrame</text>
+        <text x="185" y="258" fill="#94a3b8" font-size="8.3" text-anchor="middle">导航 / 状态栏 / 页面容器</text>
+        <text x="185" y="274" fill="#94a3b8" font-size="8.3" text-anchor="middle">registerScreens()</text>
+        <text x="185" y="290" fill="#22d3ee" font-size="8" text-anchor="middle">navigate(key) → refreshData()</text>
+
+        <g>
+          <rect x="330" y="216" width="147" height="94" rx="6" fill="#0f172a"/>
+          <rect x="330" y="216" width="147" height="94" rx="6" fill="rgba(8, 51, 68, 0.46)" stroke="#22d3ee" stroke-width="1.4"/>
+          <text x="403.5" y="241" fill="#f8fafc" font-size="9.5" font-weight="600" text-anchor="middle">HomePanel</text>
+          <text x="403.5" y="260" fill="#94a3b8" font-size="7.8" text-anchor="middle">功能入口</text>
+          <text x="403.5" y="276" fill="#94a3b8" font-size="7.8" text-anchor="middle">六步流程引导</text>
+          <text x="403.5" y="294" fill="#22d3ee" font-size="7.4" text-anchor="middle">OverviewSummary</text>
+        </g>
+        <g>
+          <rect x="487" y="216" width="147" height="94" rx="6" fill="#0f172a"/>
+          <rect x="487" y="216" width="147" height="94" rx="6" fill="rgba(8, 51, 68, 0.46)" stroke="#22d3ee" stroke-width="1.4"/>
+          <text x="560.5" y="241" fill="#f8fafc" font-size="9.5" font-weight="600" text-anchor="middle">DashboardPanel</text>
+          <text x="560.5" y="260" fill="#94a3b8" font-size="7.8" text-anchor="middle">运营指标</text>
+          <text x="560.5" y="276" fill="#94a3b8" font-size="7.8" text-anchor="middle">最近工单 / 状态分布</text>
+          <text x="560.5" y="294" fill="#22d3ee" font-size="7.4" text-anchor="middle">read model</text>
+        </g>
+        <g>
+          <rect x="644" y="216" width="147" height="94" rx="6" fill="#0f172a"/>
+          <rect x="644" y="216" width="147" height="94" rx="6" fill="rgba(8, 51, 68, 0.46)" stroke="#22d3ee" stroke-width="1.4"/>
+          <text x="717.5" y="241" fill="#f8fafc" font-size="9.5" font-weight="600" text-anchor="middle">VisitorsPanel</text>
+          <text x="717.5" y="260" fill="#94a3b8" font-size="7.8" text-anchor="middle">访客登记</text>
+          <text x="717.5" y="276" fill="#94a3b8" font-size="7.8" text-anchor="middle">表格 / 新增表单</text>
+          <text x="717.5" y="294" fill="#22d3ee" font-size="7.4" text-anchor="middle">addVisitor</text>
+        </g>
+        <g>
+          <rect x="801" y="216" width="147" height="94" rx="6" fill="#0f172a"/>
+          <rect x="801" y="216" width="147" height="94" rx="6" fill="rgba(8, 51, 68, 0.46)" stroke="#22d3ee" stroke-width="1.4"/>
+          <text x="874.5" y="241" fill="#f8fafc" font-size="9.5" font-weight="600" text-anchor="middle">RepairersPanel</text>
+          <text x="874.5" y="260" fill="#94a3b8" font-size="7.8" text-anchor="middle">维修员与技能</text>
+          <text x="874.5" y="276" fill="#94a3b8" font-size="7.8" text-anchor="middle">可用状态维护</text>
+          <text x="874.5" y="294" fill="#22d3ee" font-size="7.4" text-anchor="middle">addRepairer</text>
+        </g>
+        <g>
+          <rect x="958" y="216" width="147" height="94" rx="6" fill="#0f172a"/>
+          <rect x="958" y="216" width="147" height="94" rx="6" fill="rgba(8, 51, 68, 0.46)" stroke="#22d3ee" stroke-width="1.4"/>
+          <text x="1031.5" y="241" fill="#f8fafc" font-size="9.5" font-weight="600" text-anchor="middle">SessionsPanel</text>
+          <text x="1031.5" y="260" fill="#94a3b8" font-size="7.8" text-anchor="middle">维修场次</text>
+          <text x="1031.5" y="276" fill="#94a3b8" font-size="7.8" text-anchor="middle">日期 / 容量 / 开放状态</text>
+          <text x="1031.5" y="294" fill="#22d3ee" font-size="7.4" text-anchor="middle">createSession</text>
+        </g>
+        <g>
+          <rect x="1115" y="216" width="147" height="94" rx="6" fill="#0f172a"/>
+          <rect x="1115" y="216" width="147" height="94" rx="6" fill="rgba(8, 51, 68, 0.46)" stroke="#22d3ee" stroke-width="1.4"/>
+          <text x="1188.5" y="241" fill="#f8fafc" font-size="9.5" font-weight="600" text-anchor="middle">JobsPanel</text>
+          <text x="1188.5" y="260" fill="#94a3b8" font-size="7.8" text-anchor="middle">工单登记 / 分配</text>
+          <text x="1188.5" y="276" fill="#94a3b8" font-size="7.8" text-anchor="middle">状态推进 / 结果记录</text>
+          <text x="1188.5" y="294" fill="#22d3ee" font-size="7.4" text-anchor="middle">核心操作页</text>
+        </g>
+
+        <rect x="70" y="326" width="1192" height="58" rx="6" fill="#0f172a"/>
+        <rect x="70" y="326" width="1192" height="58" rx="6" fill="rgba(251, 146, 60, 0.14)" stroke="#fb923c" stroke-width="1.35"/>
+        <text x="92" y="349" fill="#fb923c" font-size="10" font-weight="600">ApplicationEventBus · Observer</text>
+        <text x="92" y="368" fill="#cbd5e1" font-size="8.5">面板构造时 subscribe(change → refreshData)；写操作成功后 publish(VISITOR / REPAIRER / SESSION / JOB)</text>
+        <text x="1238" y="359" fill="#fb923c" font-size="8" text-anchor="end">UI 解耦刷新</text>
+
+        <!-- Service layer -->
+        <rect x="40" y="425" width="820" height="235" rx="12" fill="rgba(6, 78, 59, 0.07)" stroke="#34d399" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="58" y="446" fill="#34d399" font-size="10" font-weight="600">SERVICE LAYER · edu.cjlu.fixtflow.service</text>
+        <text x="842" y="446" fill="#64748b" font-size="8" text-anchor="end">用例编排 / 业务策略 / 事务边界</text>
+
+        <rect x="70" y="465" width="340" height="155" rx="6" fill="#0f172a"/>
+        <rect x="70" y="465" width="340" height="155" rx="6" fill="rgba(6, 78, 59, 0.52)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="90" y="488" fill="#f8fafc" font-size="11" font-weight="600">RepairService</text>
+        <text x="90" y="507" fill="#cbd5e1" font-size="8.3">addVisitor / addRepairer / createSession</text>
+        <text x="90" y="523" fill="#cbd5e1" font-size="8.3">registerRepairJob / promoteFromWaitlist</text>
+        <text x="90" y="539" fill="#cbd5e1" font-size="8.3">findEligibleRepairers / assignRepairer</text>
+        <text x="90" y="555" fill="#cbd5e1" font-size="8.3">changeJobStatus / getOverviewSummary</text>
+        <line x1="90" y1="567" x2="390" y2="567" stroke="#334155" stroke-width="1"/>
+        <text x="90" y="584" fill="#34d399" font-size="8.3">内存索引：visitors / repairers / sessions / jobs</text>
+        <text x="90" y="602" fill="#94a3b8" font-size="8">persistOrRollback()：保存完整快照；失败则 reload()</text>
+
+        <rect x="435" y="465" width="170" height="72" rx="6" fill="#0f172a"/>
+        <rect x="435" y="465" width="170" height="72" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.35"/>
+        <text x="520" y="489" fill="#f8fafc" font-size="9.5" font-weight="600" text-anchor="middle">RepairerMatcher</text>
+        <text x="520" y="506" fill="#94a3b8" font-size="8" text-anchor="middle">&lt;&lt;interface&gt;&gt;</text>
+        <text x="520" y="523" fill="#cbd5e1" font-size="7.8" text-anchor="middle">findEligible(context)</text>
+
+        <rect x="615" y="465" width="215" height="72" rx="6" fill="#0f172a"/>
+        <rect x="615" y="465" width="215" height="72" rx="6" fill="rgba(6, 78, 59, 0.44)" stroke="#34d399" stroke-width="1.35"/>
+        <text x="722.5" y="489" fill="#f8fafc" font-size="9.5" font-weight="600" text-anchor="middle">SkillBasedRepairerMatcher</text>
+        <text x="722.5" y="507" fill="#94a3b8" font-size="7.9" text-anchor="middle">available && hasSkill(required)</text>
+        <text x="722.5" y="523" fill="#94a3b8" font-size="7.9" text-anchor="middle">&& 无 ASSIGNED / IN_REPAIR 占用</text>
+
+        <rect x="435" y="557" width="395" height="63" rx="6" fill="#0f172a"/>
+        <rect x="435" y="557" width="395" height="63" rx="6" fill="rgba(30, 41, 59, 0.62)" stroke="#64748b" stroke-width="1.2"/>
+        <text x="453" y="577" fill="#f8fafc" font-size="9.2" font-weight="600">RepairerMatchingContext</text>
+        <text x="453" y="595" fill="#94a3b8" font-size="8">record(job, repairers, jobs)</text>
+        <text x="453" y="610" fill="#34d399" font-size="7.8">将候选维修员与现有占用状态作为纯输入</text>
+
+        <!-- Domain layer -->
+        <rect x="880" y="425" width="480" height="235" rx="12" fill="rgba(136, 19, 55, 0.07)" stroke="#fb7185" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="898" y="446" fill="#fb7185" font-size="10" font-weight="600">DOMAIN LAYER · edu.cjlu.fixtflow.domain</text>
+        <text x="1342" y="446" fill="#64748b" font-size="8" text-anchor="end">封装 / 不变量 / 状态机</text>
+
+        <rect x="910" y="465" width="190" height="75" rx="6" fill="#0f172a"/>
+        <rect x="910" y="465" width="190" height="75" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.35"/>
+        <text x="1005" y="487" fill="#f8fafc" font-size="9.7" font-weight="600" text-anchor="middle">RepairJob</text>
+        <text x="1005" y="504" fill="#94a3b8" font-size="7.9" text-anchor="middle">changeStatus / assignRepairer</text>
+        <text x="1005" y="519" fill="#94a3b8" font-size="7.9" text-anchor="middle">recordOutcome</text>
+        <text x="1005" y="533" fill="#fb7185" font-size="7.5" text-anchor="middle">校验合法状态迁移</text>
+
+        <rect x="1115" y="465" width="215" height="75" rx="6" fill="#0f172a"/>
+        <rect x="1115" y="465" width="215" height="75" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.35"/>
+        <text x="1222.5" y="487" fill="#f8fafc" font-size="9.7" font-weight="600" text-anchor="middle">RepairSession</text>
+        <text x="1222.5" y="504" fill="#94a3b8" font-size="7.9" text-anchor="middle">tryAddToQueue / addToWaitlist</text>
+        <text x="1222.5" y="519" fill="#94a3b8" font-size="7.9" text-anchor="middle">promoteFromWaitlist / close</text>
+        <text x="1222.5" y="533" fill="#fb7185" font-size="7.5" text-anchor="middle">容量与开放状态约束</text>
+
+        <rect x="910" y="555" width="190" height="65" rx="6" fill="#0f172a"/>
+        <rect x="910" y="555" width="190" height="65" rx="6" fill="rgba(136, 19, 55, 0.35)" stroke="#fb7185" stroke-width="1.3"/>
+        <text x="1005" y="577" fill="#f8fafc" font-size="9.5" font-weight="600" text-anchor="middle">Visitor / Repairer</text>
+        <text x="1005" y="594" fill="#94a3b8" font-size="7.9" text-anchor="middle">身份、技能、可用性</text>
+        <text x="1005" y="609" fill="#fb7185" font-size="7.5" text-anchor="middle">最少一项技能 / 文本校验</text>
+
+        <rect x="1115" y="555" width="215" height="65" rx="6" fill="#0f172a"/>
+        <rect x="1115" y="555" width="215" height="65" rx="6" fill="rgba(136, 19, 55, 0.35)" stroke="#fb7185" stroke-width="1.3"/>
+        <text x="1222.5" y="577" fill="#f8fafc" font-size="9.5" font-weight="600" text-anchor="middle">RepairItem hierarchy</text>
+        <text x="1222.5" y="594" fill="#94a3b8" font-size="7.9" text-anchor="middle">abstract + requiredSkill()</text>
+        <text x="1222.5" y="609" fill="#fb7185" font-size="7.5" text-anchor="middle">Electronic / Textile / Bicycle</text>
+
+        <!-- Repository layer -->
+        <rect x="40" y="700" width="820" height="215" rx="12" fill="rgba(76, 29, 149, 0.08)" stroke="#a78bfa" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="58" y="721" fill="#a78bfa" font-size="10" font-weight="600">REPOSITORY LAYER · edu.cjlu.fixtflow.repository</text>
+        <text x="842" y="721" fill="#64748b" font-size="8" text-anchor="end">事务边界 / 快照映射</text>
+
+        <rect x="70" y="740" width="165" height="88" rx="6" fill="#0f172a"/>
+        <rect x="70" y="740" width="165" height="88" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.35"/>
+        <text x="152.5" y="763" fill="#f8fafc" font-size="9.3" font-weight="600" text-anchor="middle">RepairRepository</text>
+        <text x="152.5" y="780" fill="#94a3b8" font-size="7.9" text-anchor="middle">&lt;&lt;interface&gt;&gt;</text>
+        <text x="152.5" y="797" fill="#cbd5e1" font-size="7.7" text-anchor="middle">load · save</text>
+        <text x="152.5" y="812" fill="#cbd5e1" font-size="7.7" text-anchor="middle">searchJobs · countByStatus</text>
+
+        <rect x="255" y="740" width="190" height="88" rx="6" fill="#0f172a"/>
+        <rect x="255" y="740" width="190" height="88" rx="6" fill="rgba(76, 29, 149, 0.44)" stroke="#a78bfa" stroke-width="1.35"/>
+        <text x="350" y="763" fill="#f8fafc" font-size="9.3" font-weight="600" text-anchor="middle">DerbyRepairRepository</text>
+        <text x="350" y="780" fill="#94a3b8" font-size="7.8" text-anchor="middle">Repository Facade</text>
+        <text x="350" y="797" fill="#cbd5e1" font-size="7.7" text-anchor="middle">加载完整快照</text>
+        <text x="350" y="812" fill="#cbd5e1" font-size="7.7" text-anchor="middle">映射 rows ↔ domain objects</text>
+
+        <rect x="465" y="740" width="165" height="88" rx="6" fill="#0f172a"/>
+        <rect x="465" y="740" width="165" height="88" rx="6" fill="rgba(76, 29, 149, 0.42)" stroke="#a78bfa" stroke-width="1.35"/>
+        <text x="547.5" y="763" fill="#f8fafc" font-size="9.3" font-weight="600" text-anchor="middle">DerbyTransactionExecutor</text>
+        <text x="547.5" y="780" fill="#94a3b8" font-size="7.8" text-anchor="middle">单个 JDBC Connection</text>
+        <text x="547.5" y="797" fill="#cbd5e1" font-size="7.7" text-anchor="middle">setAutoCommit(false)</text>
+        <text x="547.5" y="812" fill="#cbd5e1" font-size="7.7" text-anchor="middle">commit / rollback</text>
+
+        <rect x="650" y="740" width="180" height="88" rx="6" fill="#0f172a"/>
+        <rect x="650" y="740" width="180" height="88" rx="6" fill="rgba(76, 29, 149, 0.42)" stroke="#a78bfa" stroke-width="1.35"/>
+        <text x="740" y="761" fill="#f8fafc" font-size="9.3" font-weight="600" text-anchor="middle">Snapshot + Mapper</text>
+        <text x="740" y="778" fill="#cbd5e1" font-size="7.7" text-anchor="middle">RepairSnapshot</text>
+        <text x="740" y="794" fill="#cbd5e1" font-size="7.7" text-anchor="middle">RepairJobMapper.restoreJobs</text>
+        <text x="740" y="810" fill="#cbd5e1" font-size="7.7" text-anchor="middle">RepairSnapshotSynchronizer</text>
+        <text x="740" y="823" fill="#a78bfa" font-size="7.3" text-anchor="middle">upsertAll → deleteAllNotIn</text>
+
+        <rect x="70" y="843" width="350" height="48" rx="6" fill="#0f172a"/>
+        <rect x="70" y="843" width="350" height="48" rx="6" fill="rgba(30, 41, 59, 0.68)" stroke="#64748b" stroke-width="1.2"/>
+        <text x="88" y="863" fill="#f8fafc" font-size="8.8" font-weight="600">RepairSnapshot(visitors, repairers, sessions, jobs)</text>
+        <text x="88" y="879" fill="#94a3b8" font-size="7.8">Service 每次写操作保存完整一致快照</text>
+
+        <rect x="435" y="843" width="395" height="48" rx="6" fill="#0f172a"/>
+        <rect x="435" y="843" width="395" height="48" rx="6" fill="rgba(30, 41, 59, 0.68)" stroke="#64748b" stroke-width="1.2"/>
+        <text x="453" y="863" fill="#f8fafc" font-size="8.8" font-weight="600">Transaction guarantee</text>
+        <text x="453" y="879" fill="#94a3b8" font-size="7.8">一次 Service 变更 = 一次 Repository 事务，异常回滚并重新加载内存状态</text>
+
+        <!-- DAO and database layer -->
+        <rect x="880" y="700" width="480" height="215" rx="12" fill="rgba(76, 29, 149, 0.08)" stroke="#a78bfa" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="898" y="721" fill="#a78bfa" font-size="10" font-weight="600">DAO + DATABASE · dao / database</text>
+        <text x="1342" y="721" fill="#64748b" font-size="8" text-anchor="end">JDBC / Derby</text>
+
+        <rect x="910" y="740" width="175" height="80" rx="6" fill="#0f172a"/>
+        <rect x="910" y="740" width="175" height="80" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.35"/>
+        <text x="997.5" y="763" fill="#f8fafc" font-size="9.3" font-weight="600" text-anchor="middle">SqlDaoFactory</text>
+        <text x="997.5" y="781" fill="#94a3b8" font-size="7.8" text-anchor="middle">同一事务共享 Connection</text>
+        <text x="997.5" y="798" fill="#cbd5e1" font-size="7.7" text-anchor="middle">visitors() · repairers()</text>
+        <text x="997.5" y="812" fill="#cbd5e1" font-size="7.7" text-anchor="middle">sessions() · jobs()</text>
+
+        <rect x="1105" y="740" width="225" height="80" rx="6" fill="#0f172a"/>
+        <rect x="1105" y="740" width="225" height="80" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.35"/>
+        <text x="1217.5" y="761" fill="#f8fafc" font-size="9.3" font-weight="600" text-anchor="middle">Focused DAO interfaces + Derby impl</text>
+        <text x="1217.5" y="778" fill="#cbd5e1" font-size="7.7" text-anchor="middle">VisitorDao / RepairerDao</text>
+        <text x="1217.5" y="794" fill="#cbd5e1" font-size="7.7" text-anchor="middle">RepairSessionDao / RepairJobDao</text>
+        <text x="1217.5" y="811" fill="#a78bfa" font-size="7.4" text-anchor="middle">findAll · upsertAll · search · count</text>
+
+        <rect x="910" y="843" width="420" height="48" rx="6" fill="#0f172a"/>
+        <rect x="910" y="843" width="420" height="48" rx="6" fill="rgba(76, 29, 149, 0.35)" stroke="#a78bfa" stroke-width="1.3"/>
+        <text x="930" y="862" fill="#f8fafc" font-size="9" font-weight="600">DatabaseManager.INSTANCE · Singleton</text>
+        <text x="930" y="879" fill="#94a3b8" font-size="7.8">initialize schema（visitors / repairers / repair_sessions / jobs）→ jdbc:derby:data/fixflow</text>
+
+        <!-- Mutation execution path -->
+        <rect x="40" y="945" width="820" height="188" rx="12" fill="rgba(34, 211, 238, 0.04)" stroke="#334155" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="58" y="967" fill="#f8fafc" font-size="10" font-weight="600">一次写操作的执行链</text>
+        <text x="842" y="967" fill="#64748b" font-size="8" text-anchor="end">UI action → durable state → observer refresh</text>
+
+        <g>
+          <rect x="63" y="988" width="116" height="78" rx="6" fill="#0f172a"/>
+          <rect x="63" y="988" width="116" height="78" rx="6" fill="rgba(8, 51, 68, 0.48)" stroke="#22d3ee" stroke-width="1.3"/>
+          <text x="121" y="1012" fill="#22d3ee" font-size="8" font-weight="600" text-anchor="middle">01 · UI ACTION</text>
+          <text x="121" y="1031" fill="#f8fafc" font-size="8.5" text-anchor="middle">表单提交</text>
+          <text x="121" y="1047" fill="#94a3b8" font-size="7.4" text-anchor="middle">JobsPanel 等</text>
+        </g>
+        <path d="M 179 1027 H 195" stroke="#34d399" stroke-width="1.4" marker-end="url(#arrow-emerald)"/>
+        <g>
+          <rect x="197" y="988" width="116" height="78" rx="6" fill="#0f172a"/>
+          <rect x="197" y="988" width="116" height="78" rx="6" fill="rgba(6, 78, 59, 0.48)" stroke="#34d399" stroke-width="1.3"/>
+          <text x="255" y="1012" fill="#34d399" font-size="8" font-weight="600" text-anchor="middle">02 · SERVICE</text>
+          <text x="255" y="1031" fill="#f8fafc" font-size="8.5" text-anchor="middle">用例 + 依赖查找</text>
+          <text x="255" y="1047" fill="#94a3b8" font-size="7.4" text-anchor="middle">RepairService</text>
+        </g>
+        <path d="M 313 1027 H 329" stroke="#fb7185" stroke-width="1.4" marker-end="url(#arrow-rose)"/>
+        <g>
+          <rect x="331" y="988" width="116" height="78" rx="6" fill="#0f172a"/>
+          <rect x="331" y="988" width="116" height="78" rx="6" fill="rgba(136, 19, 55, 0.42)" stroke="#fb7185" stroke-width="1.3"/>
+          <text x="389" y="1012" fill="#fb7185" font-size="8" font-weight="600" text-anchor="middle">03 · DOMAIN</text>
+          <text x="389" y="1031" fill="#f8fafc" font-size="8.5" text-anchor="middle">校验 / 状态迁移</text>
+          <text x="389" y="1047" fill="#94a3b8" font-size="7.4" text-anchor="middle">RepairJob / Session</text>
+        </g>
+        <path d="M 447 1027 H 463" stroke="#a78bfa" stroke-width="1.4" marker-end="url(#arrow-violet)"/>
+        <g>
+          <rect x="465" y="988" width="116" height="78" rx="6" fill="#0f172a"/>
+          <rect x="465" y="988" width="116" height="78" rx="6" fill="rgba(76, 29, 149, 0.44)" stroke="#a78bfa" stroke-width="1.3"/>
+          <text x="523" y="1012" fill="#a78bfa" font-size="8" font-weight="600" text-anchor="middle">04 · REPOSITORY</text>
+          <text x="523" y="1031" fill="#f8fafc" font-size="8.5" text-anchor="middle">保存完整快照</text>
+          <text x="523" y="1047" fill="#94a3b8" font-size="7.4" text-anchor="middle">save(snapshot)</text>
+        </g>
+        <path d="M 581 1027 H 597" stroke="#a78bfa" stroke-width="1.4" marker-end="url(#arrow-violet)"/>
+        <g>
+          <rect x="599" y="988" width="116" height="78" rx="6" fill="#0f172a"/>
+          <rect x="599" y="988" width="116" height="78" rx="6" fill="rgba(76, 29, 149, 0.44)" stroke="#a78bfa" stroke-width="1.3"/>
+          <text x="657" y="1012" fill="#a78bfa" font-size="8" font-weight="600" text-anchor="middle">05 · TRANSACTION</text>
+          <text x="657" y="1031" fill="#f8fafc" font-size="8.5" text-anchor="middle">DAO upsert / commit</text>
+          <text x="657" y="1047" fill="#94a3b8" font-size="7.4" text-anchor="middle">失败 rollback → reload</text>
+        </g>
+        <path d="M 715 1027 H 731" stroke="#fb923c" stroke-width="1.4" marker-end="url(#arrow-orange)"/>
+        <g>
+          <rect x="733" y="988" width="104" height="78" rx="6" fill="#0f172a"/>
+          <rect x="733" y="988" width="104" height="78" rx="6" fill="rgba(251, 146, 60, 0.25)" stroke="#fb923c" stroke-width="1.3"/>
+          <text x="785" y="1012" fill="#fb923c" font-size="8" font-weight="600" text-anchor="middle">06 · EVENT BUS</text>
+          <text x="785" y="1031" fill="#f8fafc" font-size="8.5" text-anchor="middle">publish(change)</text>
+          <text x="785" y="1047" fill="#94a3b8" font-size="7.4" text-anchor="middle">监听面板 refresh</text>
+        </g>
+
+        <path d="M 785 1066 V 1090 H 121 V 1090 V 1085" stroke="#fb923c" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-orange)"/>
+        <text x="453" y="1107" fill="#94a3b8" font-size="7.8" text-anchor="middle">Observer 回写界面状态；持久化成功后所有相关视图保持一致</text>
+
+        <!-- Repair lifecycle -->
+        <rect x="880" y="945" width="480" height="188" rx="12" fill="rgba(136, 19, 55, 0.04)" stroke="#334155" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="898" y="967" fill="#f8fafc" font-size="10" font-weight="600">RepairJob 状态机</text>
+        <text x="1342" y="967" fill="#64748b" font-size="8" text-anchor="end">由 domain 层强制约束</text>
+
+        <g>
+          <rect x="900" y="988" width="94" height="44" rx="5" fill="#0f172a"/>
+          <rect x="900" y="988" width="94" height="44" rx="5" fill="rgba(136, 19, 55, 0.38)" stroke="#fb7185" stroke-width="1.2"/>
+          <text x="947" y="1008" fill="#f8fafc" font-size="8.1" font-weight="600" text-anchor="middle">REGISTERED</text>
+          <text x="947" y="1022" fill="#94a3b8" font-size="7" text-anchor="middle">已登记</text>
+        </g>
+        <path d="M 994 1010 H 1008" stroke="#fb7185" stroke-width="1.3" marker-end="url(#arrow-rose)"/>
+        <g>
+          <rect x="1010" y="988" width="94" height="44" rx="5" fill="#0f172a"/>
+          <rect x="1010" y="988" width="94" height="44" rx="5" fill="rgba(136, 19, 55, 0.38)" stroke="#fb7185" stroke-width="1.2"/>
+          <text x="1057" y="1008" fill="#f8fafc" font-size="8.1" font-weight="600" text-anchor="middle">TRIAGED</text>
+          <text x="1057" y="1022" fill="#94a3b8" font-size="7" text-anchor="middle">已分诊</text>
+        </g>
+        <path d="M 1104 1010 H 1118" stroke="#fb7185" stroke-width="1.3" marker-end="url(#arrow-rose)"/>
+        <g>
+          <rect x="1120" y="988" width="94" height="44" rx="5" fill="#0f172a"/>
+          <rect x="1120" y="988" width="94" height="44" rx="5" fill="rgba(136, 19, 55, 0.38)" stroke="#fb7185" stroke-width="1.2"/>
+          <text x="1167" y="1008" fill="#f8fafc" font-size="8.1" font-weight="600" text-anchor="middle">QUEUED</text>
+          <text x="1167" y="1022" fill="#94a3b8" font-size="7" text-anchor="middle">排队 / 场地有空位</text>
+        </g>
+        <path d="M 1214 1010 H 1228" stroke="#fb7185" stroke-width="1.3" marker-end="url(#arrow-rose)"/>
+        <g>
+          <rect x="1230" y="988" width="94" height="44" rx="5" fill="#0f172a"/>
+          <rect x="1230" y="988" width="94" height="44" rx="5" fill="rgba(136, 19, 55, 0.38)" stroke="#fb7185" stroke-width="1.2"/>
+          <text x="1277" y="1008" fill="#f8fafc" font-size="8.1" font-weight="600" text-anchor="middle">ASSIGNED</text>
+          <text x="1277" y="1022" fill="#94a3b8" font-size="7" text-anchor="middle">匹配维修员</text>
+        </g>
+
+        <path d="M 1277 1032 V 1046" stroke="#fb7185" stroke-width="1.3" marker-end="url(#arrow-rose)"/>
+        <g>
+          <rect x="1230" y="1047" width="94" height="44" rx="5" fill="#0f172a"/>
+          <rect x="1230" y="1047" width="94" height="44" rx="5" fill="rgba(136, 19, 55, 0.38)" stroke="#fb7185" stroke-width="1.2"/>
+          <text x="1277" y="1067" fill="#f8fafc" font-size="8.1" font-weight="600" text-anchor="middle">IN_REPAIR</text>
+          <text x="1277" y="1081" fill="#94a3b8" font-size="7" text-anchor="middle">维修中</text>
+        </g>
+        <path d="M 1230 1069 H 1216" stroke="#fb7185" stroke-width="1.3" marker-end="url(#arrow-rose)"/>
+        <g>
+          <rect x="1120" y="1047" width="94" height="44" rx="5" fill="#0f172a"/>
+          <rect x="1120" y="1047" width="94" height="44" rx="5" fill="rgba(136, 19, 55, 0.38)" stroke="#fb7185" stroke-width="1.2"/>
+          <text x="1167" y="1065" fill="#f8fafc" font-size="7.8" font-weight="600" text-anchor="middle">WAITING_FOR_PART</text>
+          <text x="1167" y="1080" fill="#94a3b8" font-size="6.8" text-anchor="middle">等待配件 ↔ 维修中</text>
+        </g>
+        <path d="M 1120 1069 H 1106" stroke="#fb7185" stroke-width="1.3" marker-end="url(#arrow-rose)"/>
+        <g>
+          <rect x="1010" y="1047" width="94" height="44" rx="5" fill="#0f172a"/>
+          <rect x="1010" y="1047" width="94" height="44" rx="5" fill="rgba(136, 19, 55, 0.38)" stroke="#fb7185" stroke-width="1.2"/>
+          <text x="1057" y="1065" fill="#f8fafc" font-size="7.4" font-weight="600" text-anchor="middle">FINAL OUTCOME</text>
+          <text x="1057" y="1080" fill="#94a3b8" font-size="6.6" text-anchor="middle">完成 / 不可修 / 转介</text>
+        </g>
+        <path d="M 1010 1069 H 996" stroke="#fb7185" stroke-width="1.3" marker-end="url(#arrow-rose)"/>
+        <g>
+          <rect x="900" y="1047" width="94" height="44" rx="5" fill="#0f172a"/>
+          <rect x="900" y="1047" width="94" height="44" rx="5" fill="rgba(136, 19, 55, 0.46)" stroke="#fb7185" stroke-width="1.4"/>
+          <text x="947" y="1067" fill="#f8fafc" font-size="8.1" font-weight="600" text-anchor="middle">COLLECTED</text>
+          <text x="947" y="1081" fill="#94a3b8" font-size="7" text-anchor="middle">已取件 / 终态</text>
+        </g>
+
+        <text x="900" y="1112" fill="#94a3b8" font-size="7.5">容量已满：TRIAGED → WAITLISTED →（有空位/提升）QUEUED；最终状态必须记录 outcomeNote。</text>
+
+        <!-- Legend outside every boundary -->
+        <g font-size="8" fill="#94a3b8">
+          <text x="52" y="1167" fill="#f8fafc" font-size="9" font-weight="600">LEGEND</text>
+          <rect x="120" y="1158" width="15" height="10" rx="2" fill="rgba(30, 41, 59, 0.65)" stroke="#94a3b8" stroke-width="1"/>
+          <text x="141" y="1166">Entry / support</text>
+          <rect x="255" y="1158" width="15" height="10" rx="2" fill="rgba(8, 51, 68, 0.5)" stroke="#22d3ee" stroke-width="1"/>
+          <text x="276" y="1166">UI</text>
+          <rect x="320" y="1158" width="15" height="10" rx="2" fill="rgba(6, 78, 59, 0.52)" stroke="#34d399" stroke-width="1"/>
+          <text x="341" y="1166">Service</text>
+          <rect x="410" y="1158" width="15" height="10" rx="2" fill="rgba(136, 19, 55, 0.42)" stroke="#fb7185" stroke-width="1"/>
+          <text x="431" y="1166">Domain</text>
+          <rect x="500" y="1158" width="15" height="10" rx="2" fill="rgba(76, 29, 149, 0.44)" stroke="#a78bfa" stroke-width="1"/>
+          <text x="521" y="1166">Repository / DAO / Derby</text>
+          <line x1="700" y1="1163" x2="730" y2="1163" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#arrow-slate)"/>
+          <text x="738" y="1166">调用 / 依赖</text>
+          <line x1="830" y1="1163" x2="860" y2="1163" stroke="#fb923c" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#arrow-orange)"/>
+          <text x="868" y="1166">状态通知 / 回刷</text>
+          <text x="1000" y="1166" fill="#64748b">Runtime: Java 17 · Derby 10.17.1.0 · Source: fixflow2/src/main/java</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot cyan"></div>
+          <h3>界面与事件刷新</h3>
+        </div>
+        <ul>
+          <li>• <code>MainFrame</code> 用 <code>CardLayout</code> 注册 Home、Dashboard、Visitors、Repairers、Sessions、Jobs 六个页面。</li>
+          <li>• 页面只通过 <code>RepairService</code> 读写业务数据，不直接访问 DAO。</li>
+          <li>• 写操作成功后发布变更类型，观察者模式触发相关页面 <code>refreshData()</code>。</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot emerald"></div>
+          <h3>核心业务与状态规则</h3>
+        </div>
+        <ul>
+          <li>• <code>RepairService</code> 编排访客、维修员、场次和工单用例，并维护完整内存索引。</li>
+          <li>• 技能匹配同时检查可用性、所需技能及是否已有活跃维修任务。</li>
+          <li>• <code>RepairJob</code> 只允许定义好的状态迁移，最终结果必须包含 <code>outcomeNote</code>。</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot violet"></div>
+          <h3>持久化与事务保障</h3>
+        </div>
+        <ul>
+          <li>• <code>DerbyRepairRepository</code> 通过 <code>RepairSnapshot</code> 加载和保存完整领域状态。</li>
+          <li>• 四种聚焦 DAO 由 <code>SqlDaoFactory</code> 创建，并共享同一个 JDBC 连接。</li>
+          <li>• <code>DerbyTransactionExecutor</code> 统一管理 commit/rollback；失败时 Service 重新加载状态。</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="footer">FixFlow Campus Repair Clinic · Project 2 · Code structure and execution flow</p>
+  </div>
+
+  <script>
+    async function captureDiagram() {
+      const el = document.getElementById('report-container');
+      const r = el.getBoundingClientRect();
+      const pad = 32;
+      return html2canvas(document.body, {
+        backgroundColor: '#020617',
+        scale: 2,
+        useCORS: true,
+        ignoreElements: (e) => e.classList && e.classList.contains('toolbar'),
+        x: r.left + window.scrollX - pad,
+        y: r.top + window.scrollY - pad,
+        width: r.width + pad * 2,
+        height: r.height + pad * 2
+      });
+    }
+
+    async function copyAsImage(btn) {
+      const orig = btn.textContent;
+      try {
+        const canvas = await captureDiagram();
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+        btn.textContent = '✓ 已复制';
+      } catch (e) {
+        btn.textContent = '✗ 失败';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPNG(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const canvas = await captureDiagram();
+        const link = document.createElement('a');
+        link.download = 'fixflow-code-structure-flow.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        btn.textContent = '✓ 已导出';
+      } catch (e) {
+        btn.textContent = '✗ 失败';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPDF(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const canvas = await captureDiagram();
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
+        const pdf = new jsPDF({
+          orientation,
+          unit: 'px',
+          format: [canvas.width, canvas.height],
+          hotfixes: ['px_scaling']
+        });
+        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+        pdf.save('fixflow-code-structure-flow.pdf');
+        btn.textContent = '✓ 已导出';
+      } catch (e) {
+        btn.textContent = '✗ 失败';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+  </script>
+</body>
+</html>
